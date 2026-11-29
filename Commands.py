@@ -334,6 +334,9 @@ async def command_board(update: Update, context: CallbackContext):
 				await bot.send_photo(cid, photo=game.board.render_board_image(game))
 			else:
 				await bot.send_photo(cid, photo=game.board.render_board_image(game))
+		elif game.tipo == "Coordenadas" and game.board.state.columnas:
+			import Coordenadas.Controller as CoordenadasController
+			await CoordenadasController.enviar_tablero(bot, game)
 		elif game.tipo == "GranPremioArcano" and game.board.state.fase_actual == "Carrera":
 			import GranPremioArcano.Controller as GPController
 			await GPController.enviar_pista(bot, game, "", game.board.print_board(game).split("\n")[0])

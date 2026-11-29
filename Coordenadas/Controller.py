@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
+import asyncio
 import logging as log
 import re
 import unicodedata
@@ -13,6 +14,7 @@ from Utils import get_game, save, simple_choose_buttons, player_call
 from Constants.Config import ADMIN
 from Coordenadas.Boardgamebox.Game import Game
 from Coordenadas.Constants.Palabras import TAMANIOS
+import Coordenadas.render as R
 
 import GamesController
 
@@ -48,6 +50,34 @@ def validar_pista(game, pista):
     if normalizar(pista) in palabras_grilla or any(normalizar(p) in palabras_grilla for p in palabras):
         return "No vale usar una palabra que está en la grilla."
     return None
+
+
+async def imagen_tablero(game):
+    """Bytes del PNG del tablero, o None si no se pudo renderizar (sin Chrome, etc.).
+    El render lanza Chrome: corre en un hilo para no trabar el bot."""
+    try:
+        buf = await asyncio.to_thread(R.render_tablero, game)
+        return buf.getvalue()
+    except Exception as e:
+        logger.warning("Coordenadas: falló el render del tablero, uso texto: %s", e)
+        return None
+
+
+async def enviar_tablero(bot, game, caption=None, reply_markup=None):
+    """Manda el tablero como imagen (con caption y botones opcionales).
+    Si la imagen falla, manda el tablero en texto seguido del caption."""
+    foto = await imagen_tablero(game)
+    if foto is not None:
+        try:
+            await bot.send_photo(game.cid, photo=foto, caption=caption,
+                                 parse_mode=ParseMode.MARKDOWN, reply_markup=reply_markup)
+            return
+        except Exception as e:
+            logger.warning("Coordenadas: no se pudo mandar la foto del tablero: %s", e)
+    texto = game.board.print_board(game)
+    if caption:
+        texto += "\n\n" + caption
+    await bot.send_message(game.cid, texto, parse_mode=ParseMode.MARKDOWN, reply_markup=reply_markup)
 
 
 async def init_game(bot, game):
@@ -108,7 +138,7 @@ async def empezar_partida(bot, game):
         "das una pista en el grupo con */clue PISTA* y el resto adivina la coordenada.",
         parse_mode=ParseMode.MARKDOWN,
     )
-    await bot.send_message(game.cid, board.print_board(game), parse_mode=ParseMode.MARKDOWN)
+    await enviar_tablero(bot, game)
     for player in game.player_sequence:
         await enviar_mano(bot, game, player)
     await iniciar_turno(bot, game)
@@ -274,13 +304,9 @@ def teclado_adivinar(game):
 
 async def enviar_botones_adivinar(bot, game):
     st = game.board.state
-    await bot.send_message(
-        game.cid,
-        "💡 Pista de {}: *«{}»*\n\n¿A qué coordenada se refiere? Respondan con los botones o con /guess B3 "
-        "(solo vale un intento, pónganse de acuerdo).".format(nombre(st.active_player), st.pista_actual),
-        parse_mode=ParseMode.MARKDOWN,
-        reply_markup=teclado_adivinar(game),
-    )
+    caption = ("💡 Pista de {}: *«{}»*\n\n¿A qué coordenada se refiere? Respondan con los botones o con "
+               "/guess B3 (solo vale un intento, pónganse de acuerdo).".format(nombre(st.active_player), st.pista_actual))
+    await enviar_tablero(bot, game, caption=caption, reply_markup=teclado_adivinar(game))
 
 
 async def callback_adivinar(update: Update, context: CallbackContext):
@@ -351,7 +377,7 @@ async def resolver_intento(bot, game, uid, coord):
     if game.board.cartas:
         dador.mano.append(game.board.cartas.pop())
     await enviar_mano(bot, game, dador)
-    await bot.send_message(game.cid, game.board.print_board(game), parse_mode=ParseMode.MARKDOWN)
+    await enviar_tablero(bot, game)
 
     st.player_counter = (st.player_counter + 1) % len(game.player_sequence)
     await iniciar_turno(bot, game)
@@ -383,7 +409,7 @@ async def finalizar_juego(bot, game):
         "🏁 *¡Terminó la partida!*\n\nAcertaron *{}* de *{}* coordenadas.\n{}".format(aciertos, total, calificacion),
         parse_mode=ParseMode.MARKDOWN,
     )
-    await bot.send_message(game.cid, game.board.print_board(game), parse_mode=ParseMode.MARKDOWN)
+    await enviar_tablero(bot, game)
     await simple_choose_buttons(
         bot, game.cid, 1, game.cid, "chooseendCRD", "¿Quieren seguir jugando?",
         {"Nuevo": "Nueva partida con nuevos jugadores", "Mismos": "Misma partida, mismos jugadores"},

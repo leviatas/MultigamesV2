@@ -1,5 +1,5 @@
 # Palabras posibles para los encabezados de filas y columnas de la grilla.
-# 172 palabras, sin repetidas (validado al importar).
+# 200 palabras, sin repetidas (validado al importar).
 PALABRAS = [
     "ASCO", "VALIJA", "OSO", "BIGOTE", "REY", "AMIGOS",
     "ENFERMERA", "PIRATA", "OTOÑO", "CARTA", "AEROPUERTO", "CASTILLO",
@@ -30,6 +30,11 @@ PALABRAS = [
     "AZÚCAR", "RATA", "AVIÓN", "CASA RODANTE", "NIEVE", "PERA",
     "OJO", "AGUA", "FELICIDAD", "TORTA", "LAPTOP", "TIBURÓN",
     "MAESTRO", "FLORERO", "SILLÓN", "CAJA",
+    "DISFRAZ", "LUZ", "CHANCHO", "MIEL", "COLECTIVO", "FUEGO",
+    "GUITARRA", "JUGUETE", "ARMADURA", "SEGURIDAD", "JOVEN", "PEQUEÑO",
+    "CAMINO", "GRUPO", "BLANCO", "TRIGO", "LOBO", "AMARILLO",
+    "MAMADERA", "ALEGRÍA", "VERANO", "SORPRESA", "PINTURA", "JABÓN",
+    "OCÉANO", "CÁRCEL", "BOCA", "TOBILLO",
 ]
 
 assert len(PALABRAS) == len(set(PALABRAS)), "Hay palabras repetidas en Coordenadas"
