@@ -14,6 +14,8 @@ class State(BaseState):
         # Todas las pistas dichas (normalizadas), para no repetirlas
         self.pistas_usadas = []
         self.cartas_por_jugador = 1
+        # Clave de Constants.Palabras.DICCIONARIOS
+        self.diccionario = "original"
         # Carta para la que el jugador activo va a dar pista (ej: "B3")
         self.carta_elegida = None
         self.pista_actual = None

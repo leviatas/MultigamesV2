@@ -31,12 +31,32 @@ def _chrome_path():
     return None
 
 
-def _tam_fuente(texto, base, minimo):
-    """Achica la letra para palabras largas (la palabra más larga de la frase manda)."""
-    largo = max(len(p) for p in str(texto).split()) if str(texto).split() else 1
-    if largo <= 6:
-        return base
-    return max(minimo, int(base * 6 / largo))
+_FUENTES = [
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+]
+
+
+def _ancho_texto(texto, tam):
+    """Ancho en px del texto en negrita (mide con la fuente real si está, si no estima)."""
+    try:
+        from PIL import ImageFont
+        for ruta in _FUENTES:
+            if os.path.exists(ruta):
+                return ImageFont.truetype(ruta, tam).getlength(texto)
+    except Exception:
+        pass
+    return len(texto) * tam * 0.75
+
+
+def _tam_fuente(texto, base, minimo, ancho=118):
+    """El tamaño más grande (<= base) en el que la palabra más larga entra en `ancho` px sin cortarse."""
+    palabras = str(texto).split() or [" "]
+    larga = max(palabras, key=lambda p: _ancho_texto(p, base))
+    for tam in range(base, minimo - 1, -1):
+        if _ancho_texto(larga, tam) <= ancho:
+            return tam
+    return minimo
 
 
 def construir_html(game):
@@ -64,13 +84,13 @@ def construir_html(game):
         celdas.append(
             '<div class="cab col"><div class="id">{}</div>'
             '<div class="pal" style="font-size:{}px">{}</div></div>'.format(
-                letra, _tam_fuente(palabra, 26, 15), _esc(palabra)))
+                letra, _tam_fuente(palabra, 26, 11), _esc(palabra)))
 
     for numero, palabra in st.filas.items():
         celdas.append(
             '<div class="cab fila"><div class="id">{}</div>'
             '<div class="pal" style="font-size:{}px">{}</div></div>'.format(
-                numero, _tam_fuente(palabra, 26, 15), _esc(palabra)))
+                numero, _tam_fuente(palabra, 26, 11), _esc(palabra)))
         for letra in st.columnas:
             coord = letra + numero
             r = visibles.get(coord)
@@ -84,7 +104,7 @@ def construir_html(game):
                     '<div class="pista" style="font-size:{fs}px">{pista}</div>'
                     '<div class="quien">{quien}</div></div>'.format(
                         clase=clase, coord=coord, marca=marca, pista=_esc(r["pista"]),
-                        fs=_tam_fuente(r["pista"], 30, 14), quien=_esc(r["jugador"])))
+                        fs=_tam_fuente(r["pista"], 30, 11), quien=_esc(r["jugador"])))
 
     html = """<!doctype html><html><head><meta charset="utf-8"><style>
 * {{ box-sizing: border-box; margin: 0; padding: 0; }}
@@ -93,6 +113,7 @@ body {{ width: {ancho}px; height: {alto}px; background: #1f3b57;
 .titulo {{ height: {titulo_h}px; display: flex; align-items: center; justify-content: space-between;
           color: #fff; padding: 0 6px 14px; }}
 .titulo h1 {{ font-size: 34px; letter-spacing: 1px; }}
+.titulo .dicc {{ font-size: 20px; color: #f6a6b2; letter-spacing: 0; }}
 .titulo .marcador {{ font-size: 22px; font-weight: bold; }}
 .titulo .ok {{ color: #7ee2a0; }} .titulo .ko {{ color: #ff9b9b; }}
 .grilla {{ display: grid; gap: {gap}px;
@@ -122,14 +143,14 @@ body {{ width: {ancho}px; height: {alto}px; background: #1f3b57;
 .quien {{ position: absolute; bottom: 6px; left: 0; right: 0; font-size: 14px; opacity: .85;
          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }}
 </style></head><body>
-<div class="titulo"><h1>COORDENADAS {n}x{n}</h1>
+<div class="titulo"><h1>COORDENADAS {n}x{n} <span class="dicc">{dicc}</span></h1>
 <div class="marcador"><span class="ok">&#10003; {aciertos}</span> &nbsp; <span class="ko">&#10007; {fallos}</span>
 &nbsp; Mazo: {mazo}</div></div>
 <div class="grilla">{celdas}</div>
 {pie}
 </body></html>""".format(
         ancho=ancho, alto=alto, pad=PAD, titulo_h=TITULO_H, gap=GAP, cab=CABECERA, celda=CELDA, n=n,
-        aciertos=aciertos, fallos=fallos, mazo=len(game.board.cartas), celdas="\n".join(celdas), pie=pie)
+        aciertos=aciertos, fallos=fallos, mazo=len(game.board.cartas), celdas="\n".join(celdas), pie=pie, dicc=_esc(game.board.nombre_diccionario().upper()))
     return html, ancho, alto
 
 
