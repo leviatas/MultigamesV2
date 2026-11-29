@@ -1,5 +1,5 @@
 # Palabras posibles para los encabezados de filas y columnas de la grilla.
-# 72 palabras, sin repetidas (validado al importar).
+# 144 palabras, sin repetidas (validado al importar).
 PALABRAS = [
     "ASCO", "VALIJA", "OSO", "BIGOTE", "REY", "AMIGOS",
     "ENFERMERA", "PIRATA", "OTOÑO", "CARTA", "AEROPUERTO", "CASTILLO",
@@ -13,6 +13,18 @@ PALABRAS = [
     "IRA", "SERPIENTE", "FRÍO", "MALO", "NARANJA", "CABRA",
     "LENTEJAS", "CASA", "AGRADABLE", "VIENTO", "FUENTE", "JUNGLA",
     "HOMBRE", "MUJER", "ANTEOJOS", "POLLO", "PICO", "DOCTORA",
+    "ESCUELA", "INVIERNO", "LAPICERA", "HELICÓPTERO", "BOMBERO", "LENTO",
+    "OREJA", "CABALLO", "GUERRA", "TESORO", "FLECHA", "GRIS",
+    "NEGRO", "ENSALADA", "COMIDA", "RARO", "NENE", "NAVE",
+    "PALA", "PULPO", "TRISTEZA", "PAPAS FRITAS", "MOTO", "ZOOLÓGICO",
+    "ROSA", "RABANITO", "ENFERMEDAD", "VIEJO", "HONGO", "PELOTA",
+    "SOLDADO", "COCINERO", "PERRO", "HIELO", "PARACAÍDAS", "AGUJERO",
+    "TIEMPO", "HORRIBLE", "CALIENTE", "LINDO", "VACACIONES", "CARACOL",
+    "CABALLERO", "ENEMIGO", "TIERRA", "ROJO", "CÁMARA", "COLIFLOR",
+    "DÍA", "PESADO", "PLANETA", "BASTÓN", "DINOSAURIO", "DRAGÓN",
+    "BICICLETA", "AIRE", "POSTRE", "ROBOT", "NOCHE", "NACIÓN",
+    "REINA", "RÁPIDO", "CABEZA", "QUESO", "MANTECA", "PALTA",
+    "MADERA", "LIBRO", "INTELIGENTE", "HISTORIA", "CASCO", "PIE",
 ]
 
 assert len(PALABRAS) == len(set(PALABRAS)), "Hay palabras repetidas en Coordenadas"
