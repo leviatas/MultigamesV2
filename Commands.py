@@ -39,6 +39,7 @@ from PuertoBanana.Boardgamebox.Game import Game as GamePuertoBanana
 from Flip7.Boardgamebox.Game import Game as GameFlip7
 from GranPremioArcano.Boardgamebox.Game import Game as GameGranPremioArcano
 from CarreraBichos.Boardgamebox.Game import Game as GameCarreraBichos
+from Coordenadas.Boardgamebox.Game import Game as GameCoordenadas
 
 from Boardgamebox.Player import Player
 from Boardgamebox.State import State
@@ -333,6 +334,9 @@ async def command_board(update: Update, context: CallbackContext):
 				await bot.send_photo(cid, photo=game.board.render_board_image(game))
 			else:
 				await bot.send_photo(cid, photo=game.board.render_board_image(game))
+		elif game.tipo == "Coordenadas" and game.board.state.columnas:
+			import Coordenadas.Controller as CoordenadasController
+			await CoordenadasController.enviar_tablero(bot, game)
 		elif game.tipo == "GranPremioArcano" and game.board.state.fase_actual == "Carrera":
 			import GranPremioArcano.Controller as GPController
 			await GPController.enviar_pista(bot, game, "", game.board.print_board(game).split("\n")[0])
@@ -712,6 +716,8 @@ async def CreateGame(cid, uid, tipo, groupName, bot):
 		GamesController.games[cid] = GameGranPremioArcano(cid, uid, groupName, tipo)
 	elif tipo == 'CarreraBichos':
 		GamesController.games[cid] = GameCarreraBichos(cid, uid, groupName, tipo)
+	elif tipo == 'Coordenadas':
+		GamesController.games[cid] = GameCoordenadas(cid, uid, groupName, tipo)
 	else:
 		GamesController.games[cid] = Game(cid, uid, groupName, tipo)
 
@@ -1082,10 +1088,25 @@ async def command_guess(update: Update, context: CallbackContext):
 			await JustoneCommands.command_guess(update, context)
 		elif game.tipo == "Arcana":
 			await ArcanaCommands.command_guess(update, context)
+		elif game.tipo == "Coordenadas":
+			import Coordenadas.Commands as CoordenadasCommands
+			await CoordenadasCommands.command_guess(update, context)
 		else:
 			await bot.send_message(cid, "*El juego no tiene commando guess*", ParseMode.MARKDOWN)
 	else:
 		await bot.send_message(cid, "*No estas en ninguna partida en la que puedas hacer guess*", ParseMode.MARKDOWN)
+
+async def command_clue(update: Update, context: CallbackContext):
+	# /clue en un grupo con partida de Coordenadas va a ese juego; el resto sigue yendo a JustOne.
+	import JustOne.Commands as JustoneCommands
+	message = update.effective_message
+	if message and message.chat.type in ['group', 'supergroup']:
+		game = get_game(message.chat_id)
+		if game and game.tipo == "Coordenadas":
+			import Coordenadas.Commands as CoordenadasCommands
+			await CoordenadasCommands.command_clue(update, context)
+			return
+	await JustoneCommands.command_clue(update, context)
 
 async def command_pick(update: Update, context: CallbackContext):
 	bot = context.bot

@@ -115,6 +115,11 @@ JUEGOS_DISPONIBLES = {
                     "CarreraBichos" : "Carrera de Bichos"
                 },
         },
+	"Coordenadas" : {
+                "comandos" : {
+                    "Coordenadas" : "Coordenadas"
+                },
+        },
 }
 
 
@@ -384,6 +389,29 @@ MODULOS_DISPONIBES = {
                         },
                         "min_jugadores" : 2,
                         "max_jugadores" : 8
+                }
+        },
+	"Coordenadas" : {
+                "5x5" : {
+                        "comandos" : {
+                            "5x5" : "Grilla 5x5"
+                        },
+                        "min_jugadores" : 2,
+                        "max_jugadores" : 12
+                },
+                "4x4" : {
+                        "comandos" : {
+                            "4x4" : "Grilla 4x4"
+                        },
+                        "min_jugadores" : 2,
+                        "max_jugadores" : 12
+                },
+                "3x3" : {
+                        "comandos" : {
+                            "3x3" : "Grilla 3x3"
+                        },
+                        "min_jugadores" : 2,
+                        "max_jugadores" : 12
                 }
         },
 }
