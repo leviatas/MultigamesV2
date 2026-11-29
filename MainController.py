@@ -39,6 +39,7 @@ import PuertoBanana.Controller as PuertoBananaController
 import Flip7.Controller as Flip7Controller
 import GranPremioArcano.Controller as GPController
 import CarreraBichos.Controller as CBController
+import Coordenadas.Controller as CoordenadasController
 
 # Importo los comandos de los juegos que vaya agregando
 import JustOne.Commands as JustoneCommands
@@ -160,6 +161,9 @@ async def init_game(bot, game):
 	elif game.tipo == "CarreraBichos":
 		game.create_board()
 		await CBController.init_game(bot, game)
+	elif game.tipo == "Coordenadas":
+		game.create_board()
+		await CoordenadasController.init_game(bot, game)
 
 
 async def init_lost_expedition(bot, game, player_number):
@@ -739,7 +743,7 @@ def main(stop_event):
 	# Handlers de JustOne
 	#app.add_handler(CommandHandler("guess", JustoneCommands.command_guess))
 	#app.add_handler(CommandHandler("pass", JustoneCommands.command_pass))	
-	app.add_handler(CommandHandler("clue", JustoneCommands.command_clue))
+	app.add_handler(CommandHandler("clue", Commands.command_clue))
 	# Just One Callbacks de botones
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*choosedicc\*(.*)\*([0-9]*)", callback=JustOneController.callback_finish_config_justone))	
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*rechazar\*([0-9]*)", callback=JustOneController.callback_review_clues))
@@ -963,6 +967,12 @@ def main(stop_event):
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*modCB\*(.*)\*([0-9]*)", callback=CBController.callback_modo))
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*aporCB\*(.*)\*([0-9]*)", callback=CBController.callback_aporte))
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*chooseendCB\*(.*)\*([0-9]*)", callback=CBController.callback_finish_game_buttons_cb))
+
+	# Handlers de Coordenadas (/clue y /guess pasan por los dispatchers de Commands.py)
+	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*handCRD\*([12])\*([0-9]*)", callback=CoordenadasController.callback_cartas_por_jugador))
+	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*cardCRD\*([A-E][1-5])\*([0-9]*)", callback=CoordenadasController.callback_elegir_carta))
+	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*guessCRD\*([0-9]+-[A-E][1-5])\*([0-9]*)", callback=CoordenadasController.callback_adivinar))
+	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*chooseendCRD\*(.*)\*([0-9]*)", callback=CoordenadasController.callback_finish_game_buttons_crd))
 
 	app.add_handler(CommandHandler("status", command_status))
 
