@@ -13,7 +13,7 @@ from telegram.ext import CallbackContext
 from Utils import get_game, save, simple_choose_buttons, player_call
 from Constants.Config import ADMIN
 from Coordenadas.Boardgamebox.Game import Game
-from Coordenadas.Constants.Palabras import TAMANIOS
+from Coordenadas.Constants.Palabras import TAMANIOS, DICCIONARIOS
 import Coordenadas.render as R
 
 import GamesController
@@ -88,14 +88,46 @@ async def init_game(bot, game):
         game.board.state.fase_actual = "Configurando"
         await save(bot, game.cid)
         await simple_choose_buttons(
-            bot, game.cid, game.initiator, game.cid, "handCRD",
-            "¿Cuántas cartas de coordenadas recibe cada jugador?",
-            {"1": "1 carta", "2": "2 cartas"},
+            bot, game.cid, game.initiator, game.cid, "dicCRD",
+            "¿Con qué diccionario quieren jugar?",
+            {clave: nombre for clave, (nombre, _) in DICCIONARIOS.items()},
         )
     except Exception as e:
         logger.error(f"Coordenadas init_game error: {e}")
         await bot.send_message(ADMIN[0], f"Coordenadas init_game error: {e}")
         raise
+
+
+async def callback_diccionario(update: Update, context: CallbackContext):
+    bot = context.bot
+    callback = update.callback_query
+    try:
+        regex = re.search(r"(-[0-9]*)\*dicCRD\*([a-z]+)\*([0-9]*)", callback.data)
+        cid, clave = int(regex.group(1)), regex.group(2)
+        game = get_game(cid)
+        if not game or game.tipo != "Coordenadas" or not game.board or clave not in DICCIONARIOS:
+            return
+        if game.board.state.fase_actual != "Configurando" or game.configs.get("diccionario_elegido"):
+            await callback.answer("El diccionario ya está elegido.")
+            return
+        if callback.from_user.id not in game.playerlist:
+            await callback.answer("Solo los jugadores de la partida pueden elegir.")
+            return
+        game.board.state.diccionario = clave
+        game.configs["diccionario_elegido"] = True
+        await save(bot, game.cid)
+        try:
+            await bot.edit_message_text(f"Diccionario: {DICCIONARIOS[clave][0]}", cid, callback.message.message_id)
+        except Exception:
+            pass
+        await simple_choose_buttons(
+            bot, game.cid, game.initiator, game.cid, "handCRD",
+            "¿Cuántas cartas de coordenadas recibe cada jugador?",
+            {"1": "1 carta", "2": "2 cartas"},
+        )
+    except Exception as e:
+        await bot.send_message(ADMIN[0], f"callback_diccionario (Coordenadas) error: {e}")
+        await bot.send_message(ADMIN[0], callback.data)
 
 
 async def callback_cartas_por_jugador(update: Update, context: CallbackContext):
@@ -109,6 +141,9 @@ async def callback_cartas_por_jugador(update: Update, context: CallbackContext):
             return
         if game.board.state.fase_actual != "Configurando":
             await callback.answer("La partida ya está configurada.")
+            return
+        if not game.configs.get("diccionario_elegido"):
+            await callback.answer("Primero elijan el diccionario.")
             return
         if callback.from_user.id not in game.playerlist:
             await callback.answer("Solo los jugadores de la partida pueden elegir.")

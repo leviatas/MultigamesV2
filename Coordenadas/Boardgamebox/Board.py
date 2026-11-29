@@ -2,7 +2,7 @@ import random
 
 from Boardgamebox.Board import Board as BaseBoard
 from Coordenadas.Boardgamebox.State import State
-from Coordenadas.Constants.Palabras import PALABRAS, LETRAS
+from Coordenadas.Constants.Palabras import DICCIONARIOS, LETRAS
 
 
 class Board(BaseBoard):
@@ -15,7 +15,8 @@ class Board(BaseBoard):
         st.tamanio = tamanio
         letras = LETRAS[:tamanio]
         numeros = [str(n) for n in range(1, tamanio + 1)]
-        palabras = random.sample(PALABRAS, tamanio * 2)
+        _, lista = DICCIONARIOS.get(getattr(st, 'diccionario', 'original'), DICCIONARIOS['original'])
+        palabras = random.sample(lista, tamanio * 2)
         st.columnas = dict(zip(letras, palabras[:tamanio]))
         st.filas = dict(zip(numeros, palabras[tamanio:]))
         st.resueltas = {}
@@ -23,6 +24,10 @@ class Board(BaseBoard):
         self.cartas = [l + n for l in letras for n in numeros]
         random.shuffle(self.cartas)
         self.discards = []
+
+    def nombre_diccionario(self):
+        clave = getattr(self.state, "diccionario", "original")
+        return DICCIONARIOS.get(clave, DICCIONARIOS["original"])[0]
 
     def todas_las_coordenadas(self):
         st = self.state
@@ -54,7 +59,7 @@ class Board(BaseBoard):
         board = ""
         if game.is_debugging:
             board += f"--- Fase: {st.fase_actual} ---\n"
-        board += "🧭 *Coordenadas* ({0}x{0})\n\n".format(st.tamanio)
+        board += "🧭 *Coordenadas* ({0}x{0}) — {1}\n\n".format(st.tamanio, self.nombre_diccionario())
         board += "*Columnas:*\n" + "\n".join(f"  {l} — {p}" for l, p in st.columnas.items()) + "\n"
         board += "*Filas:*\n" + "\n".join(f"  {n} — {p}" for n, p in st.filas.items()) + "\n\n"
 
