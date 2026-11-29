@@ -8,8 +8,11 @@ class State(BaseState):
         # Palabras de encabezado: {"A": "PIRATA", ...} y {"1": "OSO", ...}
         self.columnas = {}
         self.filas = {}
-        # Coordenadas resueltas: {"B3": {"resultado": "acierto"|"fallo", "pista": str, "jugador": str}}
+        # Cartas jugadas: {"B3": {"resultado": "acierto"|"fallo", "pista": str, "jugador": str}}
+        # Las falladas se descartan en secreto: no se muestran hasta que termina la partida.
         self.resueltas = {}
+        # Todas las pistas dichas (normalizadas), para no repetirlas
+        self.pistas_usadas = []
         self.cartas_por_jugador = 1
         # Carta para la que el jugador activo va a dar pista (ej: "B3")
         self.carta_elegida = None

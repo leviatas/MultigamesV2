@@ -19,6 +19,7 @@ class Board(BaseBoard):
         st.columnas = dict(zip(letras, palabras[:tamanio]))
         st.filas = dict(zip(numeros, palabras[tamanio:]))
         st.resueltas = {}
+        st.pistas_usadas = []
         self.cartas = [l + n for l in letras for n in numeros]
         random.shuffle(self.cartas)
         self.discards = []
@@ -27,8 +28,22 @@ class Board(BaseBoard):
         st = self.state
         return [l + n for n in st.filas for l in st.columnas]
 
+    def aciertos(self):
+        return {c: r for c, r in self.state.resueltas.items() if r["resultado"] == "acierto"}
+
+    def fallos(self):
+        """Cartas falladas, en el orden en que se jugaron."""
+        return {c: r for c, r in self.state.resueltas.items() if r["resultado"] == "fallo"}
+
+    def visibles(self):
+        """Casillas que se pueden mostrar: los aciertos, y al final de la partida también los fallos."""
+        if self.state.fase_actual == "Finalizado":
+            return self.state.resueltas
+        return self.aciertos()
+
     def coordenadas_pendientes(self):
-        return [c for c in self.todas_las_coordenadas() if c not in self.state.resueltas]
+        """Coordenadas que todavía se pueden elegir (incluye las falladas, que siguen ocultas)."""
+        return [c for c in self.todas_las_coordenadas() if c not in self.aciertos()]
 
     def describir_coordenada(self, coord):
         st = self.state
@@ -43,27 +58,31 @@ class Board(BaseBoard):
         board += "*Columnas:*\n" + "\n".join(f"  {l} — {p}" for l, p in st.columnas.items()) + "\n"
         board += "*Filas:*\n" + "\n".join(f"  {n} — {p}" for n, p in st.filas.items()) + "\n\n"
 
+        visibles = self.visibles()
         grilla = "   " + " ".join(st.columnas.keys()) + "\n"
         for n in st.filas:
             celdas = []
             for l in st.columnas:
-                r = st.resueltas.get(l + n)
+                r = visibles.get(l + n)
                 celdas.append("O" if r and r["resultado"] == "acierto" else "X" if r else ".")
             grilla += f"{n}  " + " ".join(celdas) + "\n"
         board += "```\n" + grilla + "```\n"
-        board += "O = adivinada · X = fallada · . = pendiente\n\n"
+        board += "O = adivinada · X = fallada · . = sin resolver\n\n"
 
-        aciertos = sum(1 for r in st.resueltas.values() if r["resultado"] == "acierto")
+        fallos = self.fallos()
         board += "✅ Aciertos: {} | ❌ Fallos: {} | 🃏 En el mazo: {}\n".format(
-            aciertos, len(st.resueltas) - aciertos, len(self.cartas))
+            len(self.aciertos()), len(fallos), len(self.cartas))
 
-        if st.resueltas:
-            board += "\n*Pistas dadas:*\n"
+        if visibles:
+            board += "\n*Aciertos:*\n" if st.fase_actual != "Finalizado" else "\n*Pistas dadas:*\n"
             for coord in self.todas_las_coordenadas():
-                r = st.resueltas.get(coord)
+                r = visibles.get(coord)
                 if r:
                     emoji = "✅" if r["resultado"] == "acierto" else "❌"
                     board += "{} {} — «{}» ({})\n".format(emoji, coord, r["pista"], r["jugador"])
+        if fallos and st.fase_actual != "Finalizado":
+            board += "\n*Pistas falladas (no se pueden repetir):*\n"
+            board += ", ".join("«{}»".format(r["pista"]) for r in fallos.values()) + "\n"
 
         if st.active_player is not None and st.fase_actual not in ("Finalizado", None):
             board += "\n*Turno de:* {}".format(st.active_player.name)

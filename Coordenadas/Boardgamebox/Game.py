@@ -28,6 +28,8 @@ class Game(BaseGame):
             "relacione la palabra de la columna con la de la fila. Se permiten varias palabras "
             "solo si es un nombre propio (ej: *Buenos Aires*). No vale usar una palabra de la grilla.\n\n"
             "El resto adivina con los botones o con */guess B3*. Si aciertan, la casilla queda "
-            "resuelta ✅; si fallan, la carta se descarta ❌. Después robás una carta nueva.\n\n"
-            "El juego termina cuando no quedan coordenadas por adivinar. ¡Intenten acertar todas!"
+            "resuelta ✅. Si fallan, la carta se descarta sin revelar cuál era ❌ y la pista queda "
+            "anotada. Después robás una carta nueva.\n\n"
+            "No se puede repetir una pista que ya se dijo en la partida (acertada o fallada).\n\n"
+            "El juego termina cuando no quedan cartas por jugar. Al final se revela qué coordenadas se fallaron."
         ]

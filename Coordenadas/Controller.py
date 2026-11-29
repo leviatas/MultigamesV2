@@ -49,6 +49,8 @@ def validar_pista(game, pista):
     palabras_grilla = {normalizar(p) for p in list(st.columnas.values()) + list(st.filas.values())}
     if normalizar(pista) in palabras_grilla or any(normalizar(p) in palabras_grilla for p in palabras):
         return "No vale usar una palabra que está en la grilla."
+    if normalizar(pista) in st.pistas_usadas:
+        return "Esa pista ya se dijo en esta partida. Pensá otra."
     return None
 
 
@@ -293,7 +295,7 @@ def teclado_adivinar(game):
         fila = []
         for l in st.columnas:
             coord = l + n
-            if coord in st.resueltas:
+            if coord in game.board.aciertos():
                 continue
             datos = "{}*guessCRD*{}-{}*{}".format(game.cid, st.numero_pista, coord, st.active_player.uid)
             fila.append(InlineKeyboardButton(coord, callback_data=datos))
@@ -347,7 +349,7 @@ async def resolver_intento(bot, game, uid, coord):
         return "No podés adivinar tu propia pista."
     if coord not in game.board.todas_las_coordenadas():
         return "Esa coordenada no existe en la grilla."
-    if coord in st.resueltas:
+    if coord in game.board.aciertos():
         return "Esa coordenada ya está resuelta."
 
     dador = st.active_player
@@ -359,17 +361,22 @@ async def resolver_intento(bot, game, uid, coord):
         "pista": st.pista_actual,
         "jugador": nombre(dador),
     }
+    st.pistas_usadas.append(normalizar(st.pista_actual))
     dador.mano.remove(carta)
-    game.history.append("{} dio «{}» para {} — {} dijo {} ({})".format(
-        nombre(dador), st.pista_actual, carta, nombre(adivino), coord, "acierto" if acierto else "fallo"))
+    if acierto:
+        game.history.append("{} dio «{}» — {} acertó {}".format(nombre(dador), st.pista_actual, nombre(adivino), coord))
+    else:
+        # No se revela cuál era la carta
+        game.history.append("{} dio «{}» — {} dijo {} y falló".format(nombre(dador), st.pista_actual, nombre(adivino), coord))
 
     if acierto:
         texto = "✅ *¡Correcto!* {} eligió *{}*: {}.".format(
             nombre(adivino), coord, game.board.describir_coordenada(carta))
     else:
         game.board.discards.append(carta)
-        texto = "❌ *Fallaron.* {} eligió *{}*, pero la carta era {}. Se descarta.".format(
-            nombre(adivino), coord, game.board.describir_coordenada(carta))
+        texto = ("❌ *Fallaron.* {} eligió *{}*, pero no era esa. La carta se descarta sin revelarse "
+                 "y la pista «{}» queda anotada: no se puede volver a usar.").format(
+            nombre(adivino), coord, st.pista_actual)
     st.fase_actual = "Resolviendo"
     st.pista_actual = None
     await bot.send_message(game.cid, texto, parse_mode=ParseMode.MARKDOWN)
@@ -389,7 +396,7 @@ async def finalizar_juego(bot, game):
     st.fase_actual = "Finalizado"
     st.active_player = None
     total = len(game.board.todas_las_coordenadas())
-    aciertos = sum(1 for r in st.resueltas.values() if r["resultado"] == "acierto")
+    aciertos = len(game.board.aciertos())
     await save(bot, game.cid)
 
     porcentaje = aciertos / total if total else 0

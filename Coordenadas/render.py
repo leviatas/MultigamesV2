@@ -43,10 +43,21 @@ def construir_html(game):
     st = game.board.state
     n = st.tamanio
     ancho = PAD * 2 + CABECERA + n * (CELDA + GAP)
-    alto = PAD * 2 + TITULO_H + CABECERA + n * (CELDA + GAP)
+    visibles = game.board.visibles()
+    aciertos = len(game.board.aciertos())
+    fallos_dict = game.board.fallos()
+    fallos = len(fallos_dict)
 
-    aciertos = sum(1 for r in st.resueltas.values() if r["resultado"] == "acierto")
-    fallos = len(st.resueltas) - aciertos
+    # Durante la partida las cartas falladas no se muestran en la grilla (no se revela cuál era),
+    # pero sus pistas se listan abajo porque no se pueden repetir.
+    pie = ""
+    alto_pie = 0
+    if fallos_dict and st.fase_actual != "Finalizado":
+        chips = "".join('<span class="chip">{}</span>'.format(_esc(r["pista"])) for r in fallos_dict.values())
+        pie = '<div class="pie"><div class="pie-tit">PISTAS FALLADAS (no se pueden repetir)</div>{}</div>'.format(chips)
+        por_fila = max(1, (ancho - PAD * 2) // 190)
+        alto_pie = 70 + 48 * ((fallos + por_fila - 1) // por_fila)
+    alto = PAD * 2 + TITULO_H + CABECERA + n * (CELDA + GAP) + alto_pie
 
     celdas = ['<div class="esquina"></div>']
     for letra, palabra in st.columnas.items():
@@ -62,7 +73,7 @@ def construir_html(game):
                 numero, _tam_fuente(palabra, 26, 15), _esc(palabra)))
         for letra in st.columnas:
             coord = letra + numero
-            r = st.resueltas.get(coord)
+            r = visibles.get(coord)
             if r is None:
                 celdas.append('<div class="celda pendiente"><div class="grande">{}</div></div>'.format(coord))
             else:
@@ -104,6 +115,10 @@ body {{ width: {ancho}px; height: {alto}px; background: #1f3b57;
 .marca {{ position: absolute; top: 2px; right: 10px; font-size: 26px; font-weight: bold; }}
 .pista {{ font-weight: bold; line-height: 1.1; word-break: break-word; }}
 .fallo .pista {{ text-decoration: line-through; }}
+.pie {{ margin-top: 18px; background: #16304a; border-radius: 12px; padding: 12px 14px; }}
+.pie-tit {{ color: #ff9b9b; font-size: 18px; font-weight: bold; margin-bottom: 8px; }}
+.chip {{ display: inline-block; background: #b9474f; color: #fff; font-size: 20px; font-weight: bold;
+        padding: 6px 14px; border-radius: 18px; margin: 0 8px 8px 0; }}
 .quien {{ position: absolute; bottom: 6px; left: 0; right: 0; font-size: 14px; opacity: .85;
          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }}
 </style></head><body>
@@ -111,9 +126,10 @@ body {{ width: {ancho}px; height: {alto}px; background: #1f3b57;
 <div class="marcador"><span class="ok">&#10003; {aciertos}</span> &nbsp; <span class="ko">&#10007; {fallos}</span>
 &nbsp; Mazo: {mazo}</div></div>
 <div class="grilla">{celdas}</div>
+{pie}
 </body></html>""".format(
         ancho=ancho, alto=alto, pad=PAD, titulo_h=TITULO_H, gap=GAP, cab=CABECERA, celda=CELDA, n=n,
-        aciertos=aciertos, fallos=fallos, mazo=len(game.board.cartas), celdas="\n".join(celdas))
+        aciertos=aciertos, fallos=fallos, mazo=len(game.board.cartas), celdas="\n".join(celdas), pie=pie)
     return html, ancho, alto
 
 
