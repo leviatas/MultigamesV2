@@ -44,9 +44,8 @@ def validar_pista(game, pista):
             return ("La pista tiene que ser *una sola palabra*. Solo se permiten varias palabras si es "
                     "un nombre propio, escrito con mayúsculas (ej: /clue Buenos Aires).")
     st = game.board.state
-    # Se separan las palabras compuestas de la grilla (ej: "PAPAS FRITAS")
-    palabras_grilla = {normalizar(w) for p in list(st.columnas.values()) + list(st.filas.values()) for w in p.split()}
-    if any(normalizar(p) in palabras_grilla for p in palabras):
+    palabras_grilla = {normalizar(p) for p in list(st.columnas.values()) + list(st.filas.values())}
+    if normalizar(pista) in palabras_grilla or any(normalizar(p) in palabras_grilla for p in palabras):
         return "No vale usar una palabra que está en la grilla."
     return None
 
