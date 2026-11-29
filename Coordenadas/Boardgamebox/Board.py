@@ -15,13 +15,29 @@ class Board(BaseBoard):
         st.tamanio = tamanio
         letras = LETRAS[:tamanio]
         numeros = [str(n) for n in range(1, tamanio + 1)]
-        palabras = random.sample(PALABRAS, tamanio * 2)
+        palabras = self.elegir_palabras(tamanio * 2)
         st.columnas = dict(zip(letras, palabras[:tamanio]))
         st.filas = dict(zip(numeros, palabras[tamanio:]))
         st.resueltas = {}
         self.cartas = [l + n for l in letras for n in numeros]
         random.shuffle(self.cartas)
         self.discards = []
+
+    @staticmethod
+    def elegir_palabras(cantidad):
+        """Elige palabras al azar evitando que dos compartan un término (ej: CASA y CASA RODANTE)."""
+        candidatas = PALABRAS[:]
+        random.shuffle(candidatas)
+        elegidas, terminos = [], set()
+        for palabra in candidatas:
+            propios = set(palabra.split())
+            if propios & terminos:
+                continue
+            elegidas.append(palabra)
+            terminos |= propios
+            if len(elegidas) == cantidad:
+                break
+        return elegidas
 
     def todas_las_coordenadas(self):
         st = self.state
