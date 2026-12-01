@@ -153,7 +153,7 @@ async def iniciar_apuestas(bot, game):
     texto = "🎟️ *Carrera {}/{} — ¡Hagan sus apuestas!*{}\n\n".format(
         st.carrera, CANTIDAD_CARRERAS, "\n🔥🔥 *CARRERA FINAL: todo paga x{}* 🔥🔥".format(MULTIPLICADOR_FINAL) if final else "")
     texto += "🃏 *Mazo base (público)* — {} cartas:\n{}\n".format(
-        len(st.mazo_base), ", ".join(carta_txt(c) for c in M.ordenar_para_mostrar(st.mazo_base)))
+        len(st.mazo_base), M.mazo_por_bicho_txt(st.mazo_base))
     texto += "_(+ una carta secreta de cada jugador)_\n{}\n\n".format(RECORDATORIO_CARTAS)
     texto += "❓ *Apuesta especial:* {}\n\n".format(pregunta)
     texto += "Cada uno toma {} boletos. Normal: si pierde, $0. 🔥 Fuerte: cobra doble, si pierde paga ${}.".format(

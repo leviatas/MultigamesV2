@@ -60,6 +60,29 @@ def ordenar_para_mostrar(cartas):
     return sorted(cartas, key=clave)
 
 
+def _carta_corta(carta):
+    """Texto de una carta de bicho sin repetir el bicho (va en su propio renglón)."""
+    texto = carta_txt(carta)
+    tipo, b, _ = carta.split(":")
+    emoji = BICHOS[b]["emoji"]
+    if tipo == "MOV":
+        return texto.replace(emoji, "", 1).strip()
+    return texto.replace(" → {}".format(emoji), "")
+
+
+def mazo_por_bicho_txt(cartas):
+    """Un renglón con las cartas de cada bicho y, al final, las que afectan a todos."""
+    ordenadas = ordenar_para_mostrar(cartas)
+    lineas = []
+    for b in ORDEN_BICHOS:
+        propias = [_carta_corta(c) for c in ordenadas if c.split(":")[1] == b]
+        lineas.append("{}: {}".format(bicho_txt(b), ", ".join(propias) if propias else "-"))
+    globales = [carta_txt(c) for c in ordenadas if c.split(":")[1] not in ORDEN_BICHOS]
+    if globales:
+        lineas.append("🌎 Todos: {}".format(", ".join(globales)))
+    return "\n".join(lineas)
+
+
 # ---------------------------------------------------------------------------
 # Preparación
 # ---------------------------------------------------------------------------
