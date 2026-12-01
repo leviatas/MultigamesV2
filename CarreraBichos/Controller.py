@@ -237,15 +237,14 @@ async def pedir_apuesta(bot, game):
         st.apuesta_msg_id = None
         await _apostar(bot, game, jugador, pref["t"], pref["fuerte"], automatico=True)
         return
-    opciones = {}
-    for b in ORDEN_BICHOS:
-        for pref in ("G_", "P_"):
-            pila = st.boletos.get(pref + b, [])
-            if pila:
-                opciones[pref + b] = M.boleto_boton(pref + b, pila[0])
-    for clave in ("SI", "NO"):
-        if st.boletos.get(clave):
-            opciones[clave] = M.boleto_boton(clave, st.boletos[clave][0])
+    # Un renglón por bicho (Ganador y Podio) y al final la apuesta especial.
+    filas = []
+    for grupo in [["G_" + b, "P_" + b] for b in ORDEN_BICHOS] + [["SI", "NO"]]:
+        fila = [InlineKeyboardButton(M.boleto_boton(c, st.boletos[c][0]),
+                                     callback_data="{}*betCB*{}*{}".format(game.cid, c, uid))
+                for c in grupo if st.boletos.get(c)]
+        if fila:
+            filas.append(fila)
     texto = "🎟️ *Boletos disponibles*\n{}\n\n👉 {} elige su boleto ({}/{}) — tenés ${}".format(
         _tablon(game), player_call(jugador),
         sum(1 for u in st.orden_apuestas[:st.apuesta_idx + 1] if u == uid), game.apuestas_por_jugador(),
@@ -254,7 +253,7 @@ async def pedir_apuesta(bot, game):
         texto += "\n🎫 Tus boletos: {}".format(", ".join(
             "{}{} (paga ${})".format(M.boleto_txt(game, a["t"]), " 🔥" if a["fuerte"] else "", a["pago"])
             for a in jugador.apuestas))
-    msg = await enviar(bot, game.cid, texto, reply_markup=teclado(game.cid, "betCB", uid, opciones, columnas=2))
+    msg = await enviar(bot, game.cid, texto, reply_markup=InlineKeyboardMarkup(filas))
     st.apuesta_msg_id = msg.message_id if msg else None
     await save(bot, game.cid)
 
@@ -393,9 +392,9 @@ async def _armar_editor(game, jugador, aviso=None):
                 game.cid, clave_cb, jugador.uid))
 
         if len(prefs) < MAX_PREFERENCIAS:
-            texto += "\n\nElegí tu {} opción (una fila por boleto; el primer botón es el pago actual):".format(
-                ORDINALES[len(prefs)])
-            claves = ["G_" + b for b in ORDEN_BICHOS] + ["P_" + b for b in ORDEN_BICHOS] + ["SI", "NO"]
+            texto += ("\n\nElegí tu {} opción (por bicho: 🏆 Ganador y 🥈 Podio; al final la especial. "
+                      "El primer botón de cada fila es el pago actual):").format(ORDINALES[len(prefs)])
+            claves = [pref + b for b in ORDEN_BICHOS for pref in ("G_", "P_")] + ["SI", "NO"]
             for clave in claves:
                 fila = [boton("ADD:{}:{}:{}".format(carrera, clave, nivel), M.boleto_boton(clave, nivel))
                         for nivel in _niveles(st.boletos.get(clave, [])) if (clave, nivel) not in elegidas]
