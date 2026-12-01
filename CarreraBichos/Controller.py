@@ -200,9 +200,11 @@ def _tablon(game):
 
 
 def _preferencia_disponible(st, jugador):
-    """Primera preferencia del jugador cuyo boleto sigue disponible, o None."""
+    """Primera preferencia del jugador cuyo boleto sigue disponible pagando al menos
+    el nivel que eligió, o None."""
     for pref in getattr(jugador, "preferencias", None) or []:
-        if st.boletos.get(pref["t"]):
+        pila = st.boletos.get(pref["t"])
+        if pila and pila[0] >= pref.get("min", 0):
             return pref
     return None
 
@@ -333,17 +335,27 @@ MAX_PREFERENCIAS = 3
 ORDINALES = ["1°", "2°", "3°", "4°", "5°"]
 
 
+def _pref_txt(game, pref):
+    return "{} (${} o más)".format(M.boleto_txt(game, pref["t"]), pref.get("min", 0))
+
+
+def _niveles(pila):
+    """Pagos distintos que quedan en una pila, de mayor a menor."""
+    return sorted(set(pila), reverse=True)
+
+
 def _texto_preferencias(game, jugador):
     st = game.board.state
     prefs = getattr(jugador, "preferencias", None) or []
     restantes = sum(1 for u in st.orden_apuestas[st.apuesta_idx:] if u == jugador.uid)
     texto = "🎯 *Pre-elegir boletos* — {} · carrera {}/{}\n\n".format(game.groupName, st.carrera, CANTIDAD_CARRERAS)
-    texto += "Cuando te toque apostar se toma sola tu primera opción que siga disponible; " \
-             "si ya no queda ninguna, elegís a mano como siempre.\n"
+    texto += "Elegí boleto y nivel de pago: el actual o uno de los siguientes, por si cuando te toque " \
+             "ya se lo llevaron. Se toma sola tu primera opción que siga disponible pagando *ese nivel o más*; " \
+             "si no queda ninguna, elegís a mano como siempre.\n"
     texto += "❓ Especial: {}\n\n".format(APUESTAS_ESPECIALES[st.especial][0])
     texto += "*Tus preferencias:*\n"
     if prefs:
-        texto += "\n".join("{} {}{}".format(ORDINALES[i], M.boleto_txt(game, pr["t"]), " 🔥" if pr["fuerte"] else "")
+        texto += "\n".join("{} {}{}".format(ORDINALES[i], _pref_txt(game, pr), " 🔥" if pr["fuerte"] else "")
                            for i, pr in enumerate(prefs))
     else:
         texto += "_(ninguna)_"
@@ -360,24 +372,34 @@ async def _mostrar_editor(bot, game, jugador, chat_id, message_id, aviso=None):
         texto += "\n\n" + aviso
     opciones = {}
     if jugador.pref_pendiente is not None:
-        texto += "\n\n¿Cómo jugás *{}*?".format(M.boleto_txt(game, jugador.pref_pendiente))
+        texto += "\n\n¿Cómo jugás *{}*?".format(_pref_txt(game, jugador.pref_pendiente))
         opciones["MOD:{}:N".format(carrera)] = "🙂 Normal"
         opciones["MOD:{}:F".format(carrera)] = "🔥 Fuerte (paga ${} si pierde)".format(MULTA_FUERTE)
         opciones["CAN:{}".format(carrera)] = "↩️ Cancelar"
         markup = teclado(game.cid, "prefCB", jugador.uid, opciones)
     else:
-        elegidas = {pr["t"] for pr in prefs}
+        elegidas = {(pr["t"], pr.get("min", 0)) for pr in prefs}
+        filas = []
+
+        def boton(clave_cb, texto_boton):
+            return InlineKeyboardButton(texto_boton, callback_data="{}*prefCB*{}*{}".format(
+                game.cid, clave_cb, jugador.uid))
+
         if len(prefs) < MAX_PREFERENCIAS:
-            texto += "\n\nElegí tu {} opción:".format(ORDINALES[len(prefs)])
+            texto += "\n\nElegí tu {} opción (una fila por boleto; el primer botón es el pago actual):".format(
+                ORDINALES[len(prefs)])
             claves = ["G_" + b for b in ORDEN_BICHOS] + ["P_" + b for b in ORDEN_BICHOS] + ["SI", "NO"]
             for clave in claves:
-                pila = st.boletos.get(clave, [])
-                if pila and clave not in elegidas:
-                    opciones["ADD:{}:{}".format(carrera, clave)] = M.boleto_boton(clave, pila[0])
+                fila = [boton("ADD:{}:{}:{}".format(carrera, clave, nivel), M.boleto_boton(clave, nivel))
+                        for nivel in _niveles(st.boletos.get(clave, [])) if (clave, nivel) not in elegidas]
+                if fila:
+                    filas.append(fila)
+        cierre = []
         if prefs:
-            opciones["DEL:{}".format(carrera)] = "🗑️ Borrar todas"
-        opciones["OK:{}".format(carrera)] = "✅ Listo"
-        markup = teclado(game.cid, "prefCB", jugador.uid, opciones, columnas=2)
+            cierre.append(boton("DEL:{}".format(carrera), "🗑️ Borrar todas"))
+        cierre.append(boton("OK:{}".format(carrera), "✅ Listo"))
+        filas.append(cierre)
+        markup = InlineKeyboardMarkup(filas)
     if message_id is None or not await editar(bot, chat_id, message_id, texto, reply_markup=markup):
         await enviar(bot, chat_id, texto, reply_markup=markup)
 
@@ -407,14 +429,15 @@ async def callback_preferencias(update: Update, context: CallbackContext):
         accion = partes[0]
         chat_id, message_id = callback.message.chat_id, callback.message.message_id
         aviso = None
-        if accion == "ADD" and len(partes) == 3:
-            boleto = partes[2]
-            if (st.boletos.get(boleto) and len(jugador.preferencias) < MAX_PREFERENCIAS
-                    and boleto not in {pr["t"] for pr in jugador.preferencias}):
-                jugador.pref_pendiente = boleto
+        if accion == "ADD" and len(partes) == 4 and partes[3].isdigit():
+            boleto, nivel = partes[2], int(partes[3])
+            if (nivel in st.boletos.get(boleto, []) and len(jugador.preferencias) < MAX_PREFERENCIAS
+                    and (boleto, nivel) not in {(pr["t"], pr.get("min", 0)) for pr in jugador.preferencias}):
+                jugador.pref_pendiente = {"t": boleto, "min": nivel}
         elif accion == "MOD" and len(partes) == 3 and jugador.pref_pendiente is not None:
             if len(jugador.preferencias) < MAX_PREFERENCIAS:
-                jugador.preferencias.append({"t": jugador.pref_pendiente, "fuerte": partes[2] == "F"})
+                pend = jugador.pref_pendiente
+                jugador.preferencias.append({"t": pend["t"], "min": pend["min"], "fuerte": partes[2] == "F"})
             jugador.pref_pendiente = None
         elif accion == "CAN":
             jugador.pref_pendiente = None
