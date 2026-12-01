@@ -966,6 +966,7 @@ def main(stop_event):
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*betCB\*(.*)\*([0-9]*)", callback=CBController.callback_boleto))
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*modCB\*(.*)\*([0-9]*)", callback=CBController.callback_modo))
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*aporCB\*(.*)\*([0-9]*)", callback=CBController.callback_aporte))
+	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*prefCB\*(.*)\*([0-9]*)", callback=CBController.callback_preferencias))
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*chooseendCB\*(.*)\*([0-9]*)", callback=CBController.callback_finish_game_buttons_cb))
 
 	# Handlers de Coordenadas (/clue y /guess pasan por los dispatchers de Commands.py)

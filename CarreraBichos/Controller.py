@@ -134,6 +134,8 @@ async def iniciar_apuestas(bot, game):
     for p in game.player_sequence:
         p.apuestas = []
         p.aporto = False
+        p.preferencias = []
+        p.pref_pendiente = None
 
     primero = _primer_apostador(game)
     st.primer_apostador_uid = primero.uid
@@ -168,8 +170,11 @@ async def enviar_manos(bot, game):
     for p in game.player_sequence:
         texto = "🏟️ *{}* — carrera {}/{}\n💰 Tenés *${}*\n\n🃏 *Tu mano:*\n{}\n\n{}".format(
             game.groupName, st.carrera, CANTIDAD_CARRERAS, p.dinero, mano_txt(p.mano), RECORDATORIO_CARTAS)
+        texto += "\n\n🎯 Podés pre-elegir tus boletos (1°, 2°, 3° opción) y se toman solos cuando te toque."
+        markup = teclado(game.cid, "prefCB", p.uid, {"OPEN:{}".format(st.carrera): "🎯 Pre-elegir mis boletos"})
         try:
-            await bot.send_message(destino_privado(game, p.uid), texto, parse_mode=ParseMode.MARKDOWN)
+            await bot.send_message(destino_privado(game, p.uid), texto, parse_mode=ParseMode.MARKDOWN,
+                                   reply_markup=markup)
         except Exception as e:
             logger.warning("CB enviar_manos: %s", e)
             sin_privado.append(p)
@@ -194,10 +199,41 @@ def _tablon(game):
     return "\n".join(lineas)
 
 
+def _preferencia_disponible(st, jugador):
+    """Primera preferencia del jugador cuyo boleto sigue disponible, o None."""
+    for pref in getattr(jugador, "preferencias", None) or []:
+        if st.boletos.get(pref["t"]):
+            return pref
+    return None
+
+
+async def _apostar(bot, game, jugador, clave, fuerte, message_id=None, automatico=False):
+    """Le da el boleto al jugador y pasa al siguiente turno (o a los aportes)."""
+    st = game.board.state
+    pago = st.boletos[clave].pop(0)
+    jugador.apuestas.append({"t": clave, "pago": pago, "fuerte": fuerte})
+    texto = "{} {} apuesta {}{} (paga ${}){}".format(
+        "🎯" if automatico else "✅", jugador.name, M.boleto_txt(game, clave), " 🔥 FUERTE" if fuerte else "", pago,
+        " — _pre-elegido_" if automatico else "")
+    if message_id is None or not await editar(bot, game.cid, message_id, texto):
+        await enviar(bot, game.cid, texto)
+    st.apuesta_idx += 1
+    if st.apuesta_idx < len(st.orden_apuestas):
+        await pedir_apuesta(bot, game)
+        return
+    await iniciar_aportes(bot, game)
+
+
 async def pedir_apuesta(bot, game):
     st = game.board.state
     uid = st.orden_apuestas[st.apuesta_idx]
     jugador = game.playerlist[uid]
+    pref = _preferencia_disponible(st, jugador)
+    if pref is not None:
+        jugador.preferencias.remove(pref)
+        st.apuesta_msg_id = None
+        await _apostar(bot, game, jugador, pref["t"], pref["fuerte"], automatico=True)
+        return
     opciones = {}
     for b in ORDEN_BICHOS:
         for pref in ("G_", "P_"):
@@ -284,18 +320,131 @@ async def callback_modo(update: Update, context: CallbackContext):
             await pedir_apuesta(bot, game)
             return
 
-        pago = st.boletos[clave].pop(0)
-        fuerte = modo == "F"
-        jugador.apuestas.append({"t": clave, "pago": pago, "fuerte": fuerte})
-        await editar(bot, cid, callback.message.message_id, "✅ {} apuesta {}{} (paga ${})".format(
-            jugador.name, M.boleto_txt(game, clave), " 🔥 FUERTE" if fuerte else "", pago))
-        st.apuesta_idx += 1
-        if st.apuesta_idx < len(st.orden_apuestas):
-            await pedir_apuesta(bot, game)
-            return
-        await iniciar_aportes(bot, game)
+        await _apostar(bot, game, jugador, clave, modo == "F", callback.message.message_id)
     except Exception as e:
         await bot.send_message(ADMIN[0], "CB callback_modo error: {}".format(e))
+
+
+# ---------------------------------------------------------------------------
+# Preferencias: boletos pre-elegidos por privado
+# ---------------------------------------------------------------------------
+
+MAX_PREFERENCIAS = 3
+ORDINALES = ["1°", "2°", "3°", "4°", "5°"]
+
+
+def _texto_preferencias(game, jugador):
+    st = game.board.state
+    prefs = getattr(jugador, "preferencias", None) or []
+    restantes = sum(1 for u in st.orden_apuestas[st.apuesta_idx:] if u == jugador.uid)
+    texto = "🎯 *Pre-elegir boletos* — {} · carrera {}/{}\n\n".format(game.groupName, st.carrera, CANTIDAD_CARRERAS)
+    texto += "Cuando te toque apostar se toma sola tu primera opción que siga disponible; " \
+             "si ya no queda ninguna, elegís a mano como siempre.\n"
+    texto += "❓ Especial: {}\n\n".format(APUESTAS_ESPECIALES[st.especial][0])
+    texto += "*Tus preferencias:*\n"
+    if prefs:
+        texto += "\n".join("{} {}{}".format(ORDINALES[i], M.boleto_txt(game, pr["t"]), " 🔥" if pr["fuerte"] else "")
+                           for i, pr in enumerate(prefs))
+    else:
+        texto += "_(ninguna)_"
+    texto += "\n\nTe quedan {} boleto(s) por tomar en esta carrera.".format(restantes)
+    return texto
+
+
+async def _mostrar_editor(bot, game, jugador, chat_id, message_id, aviso=None):
+    st = game.board.state
+    prefs = jugador.preferencias
+    carrera = st.carrera
+    texto = _texto_preferencias(game, jugador)
+    if aviso:
+        texto += "\n\n" + aviso
+    opciones = {}
+    if jugador.pref_pendiente is not None:
+        texto += "\n\n¿Cómo jugás *{}*?".format(M.boleto_txt(game, jugador.pref_pendiente))
+        opciones["MOD:{}:N".format(carrera)] = "🙂 Normal"
+        opciones["MOD:{}:F".format(carrera)] = "🔥 Fuerte (paga ${} si pierde)".format(MULTA_FUERTE)
+        opciones["CAN:{}".format(carrera)] = "↩️ Cancelar"
+        markup = teclado(game.cid, "prefCB", jugador.uid, opciones)
+    else:
+        elegidas = {pr["t"] for pr in prefs}
+        if len(prefs) < MAX_PREFERENCIAS:
+            texto += "\n\nElegí tu {} opción:".format(ORDINALES[len(prefs)])
+            claves = ["G_" + b for b in ORDEN_BICHOS] + ["P_" + b for b in ORDEN_BICHOS] + ["SI", "NO"]
+            for clave in claves:
+                pila = st.boletos.get(clave, [])
+                if pila and clave not in elegidas:
+                    opciones["ADD:{}:{}".format(carrera, clave)] = M.boleto_boton(clave, pila[0])
+        if prefs:
+            opciones["DEL:{}".format(carrera)] = "🗑️ Borrar todas"
+        opciones["OK:{}".format(carrera)] = "✅ Listo"
+        markup = teclado(game.cid, "prefCB", jugador.uid, opciones, columnas=2)
+    if message_id is None or not await editar(bot, chat_id, message_id, texto, reply_markup=markup):
+        await enviar(bot, chat_id, texto, reply_markup=markup)
+
+
+async def callback_preferencias(update: Update, context: CallbackContext):
+    bot = context.bot
+    callback = update.callback_query
+    try:
+        cid, clave, uid = _parse(callback.data, "prefCB")
+        game = _juego(cid)
+        partes = (clave or "").split(":")
+        st = game.board.state if game else None
+        if (not game or st.fase_actual != "Apuestas" or len(partes) < 2
+                or not partes[1].isdigit() or int(partes[1]) != st.carrera):
+            return await _responder(callback, "Las apuestas de esa carrera ya cerraron.")
+        if not es_actor_valido(game, callback.from_user.id, uid):
+            return await _responder(callback)
+        jugador = game.playerlist.get(uid)
+        if not jugador:
+            return await _responder(callback)
+        if not hasattr(jugador, "preferencias"):
+            jugador.preferencias = []
+        if not hasattr(jugador, "pref_pendiente"):
+            jugador.pref_pendiente = None
+        await _responder(callback)
+
+        accion = partes[0]
+        chat_id, message_id = callback.message.chat_id, callback.message.message_id
+        aviso = None
+        if accion == "ADD" and len(partes) == 3:
+            boleto = partes[2]
+            if (st.boletos.get(boleto) and len(jugador.preferencias) < MAX_PREFERENCIAS
+                    and boleto not in {pr["t"] for pr in jugador.preferencias}):
+                jugador.pref_pendiente = boleto
+        elif accion == "MOD" and len(partes) == 3 and jugador.pref_pendiente is not None:
+            if len(jugador.preferencias) < MAX_PREFERENCIAS:
+                jugador.preferencias.append({"t": jugador.pref_pendiente, "fuerte": partes[2] == "F"})
+            jugador.pref_pendiente = None
+        elif accion == "CAN":
+            jugador.pref_pendiente = None
+        elif accion == "DEL":
+            jugador.preferencias = []
+            jugador.pref_pendiente = None
+        elif accion == "OK":
+            jugador.pref_pendiente = None
+            await editar(bot, chat_id, message_id, _texto_preferencias(game, jugador) + "\n\n✅ Guardado.")
+            await save(bot, cid)
+            await _aplicar_si_es_su_turno(bot, game, jugador)
+            return
+        await save(bot, cid)
+        await _mostrar_editor(bot, game, jugador, chat_id, message_id, aviso)
+    except Exception as e:
+        await bot.send_message(ADMIN[0], "CB callback_preferencias error: {}".format(e))
+
+
+async def _aplicar_si_es_su_turno(bot, game, jugador):
+    """Si el jugador ya estaba esperando para elegir, usa sus preferencias en el acto."""
+    st = game.board.state
+    if (st.fase_actual != "Apuestas" or st.boleto_pendiente is not None
+            or st.apuesta_idx >= len(st.orden_apuestas) or st.orden_apuestas[st.apuesta_idx] != jugador.uid):
+        return
+    pref = _preferencia_disponible(st, jugador)
+    if pref is None:
+        return
+    jugador.preferencias.remove(pref)
+    message_id, st.apuesta_msg_id = st.apuesta_msg_id, None
+    await _apostar(bot, game, jugador, pref["t"], pref["fuerte"], message_id, automatico=True)
 
 
 # ---------------------------------------------------------------------------

@@ -9,6 +9,10 @@ class Player(BasePlayer):
         self.mano = []       # cartas en la mano (privadas)
         self.apuestas = []   # [{"t": clave_boleto, "pago": int, "fuerte": bool}]
         self.aporto = False
+        # Boletos pre-elegidos para la carrera actual, en orden de preferencia:
+        # [{"t": clave_boleto, "fuerte": bool}]. Se reinician en cada carrera.
+        self.preferencias = []
+        self.pref_pendiente = None  # boleto elegido en el editor esperando "normal/fuerte"
 
     def get_private_info(self, game):
         from CarreraBichos.Motor import boleto_txt
