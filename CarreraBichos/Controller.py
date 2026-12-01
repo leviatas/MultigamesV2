@@ -170,7 +170,8 @@ async def enviar_manos(bot, game):
     for p in game.player_sequence:
         texto = "🏟️ *{}* — carrera {}/{}\n💰 Tenés *${}*\n\n🃏 *Tu mano:*\n{}\n\n{}".format(
             game.groupName, st.carrera, CANTIDAD_CARRERAS, p.dinero, mano_txt(p.mano), RECORDATORIO_CARTAS)
-        texto += "\n\n🎯 Podés pre-elegir tus boletos (1°, 2°, 3° opción) y se toman solos cuando te toque."
+        texto += "\n\n🎯 Podés pre-elegir tus boletos (1°, 2°, 3° opción) y se toman solos cuando te toque. " \
+                 "También con /programar."
         markup = teclado(game.cid, "prefCB", p.uid, {"OPEN:{}".format(st.carrera): "🎯 Pre-elegir mis boletos"})
         try:
             await bot.send_message(destino_privado(game, p.uid), texto, parse_mode=ParseMode.MARKDOWN,
@@ -364,6 +365,12 @@ def _texto_preferencias(game, jugador):
 
 
 async def _mostrar_editor(bot, game, jugador, chat_id, message_id, aviso=None):
+    texto, markup = await _armar_editor(game, jugador, aviso)
+    if message_id is None or not await editar(bot, chat_id, message_id, texto, reply_markup=markup):
+        await enviar(bot, chat_id, texto, reply_markup=markup)
+
+
+async def _armar_editor(game, jugador, aviso=None):
     st = game.board.state
     prefs = jugador.preferencias
     carrera = st.carrera
@@ -400,8 +407,64 @@ async def _mostrar_editor(bot, game, jugador, chat_id, message_id, aviso=None):
         cierre.append(boton("OK:{}".format(carrera), "✅ Listo"))
         filas.append(cierre)
         markup = InlineKeyboardMarkup(filas)
-    if message_id is None or not await editar(bot, chat_id, message_id, texto, reply_markup=markup):
-        await enviar(bot, chat_id, texto, reply_markup=markup)
+    return texto, markup
+
+
+def _asegurar_campos_pref(jugador):
+    """Partidas guardadas antes de las preferencias no tienen estos campos."""
+    if not hasattr(jugador, "preferencias"):
+        jugador.preferencias = []
+    if not hasattr(jugador, "pref_pendiente"):
+        jugador.pref_pendiente = None
+
+
+async def command_programar(update: Update, context: CallbackContext):
+    """/programar: abre por privado el editor para pre-elegir boletos.
+    Sirve en el grupo de la partida o en el privado con el bot."""
+    bot = context.bot
+    chat, uid = update.effective_chat, update.effective_user.id
+    if chat.type == "private":
+        juegos = [g for g in list(GamesController.games.values())
+                  if g and getattr(g, "tipo", None) == TIPO and g.board and uid in g.playerlist
+                  and g.board.state.fase_actual == "Apuestas"]
+        if not juegos:
+            await bot.send_message(chat.id, "No encontré ninguna Carrera de Bichos tuya en apuestas. "
+                                            "Probá usando /programar en el grupo de la partida.")
+            return
+    else:
+        game = _juego(chat.id)
+        if not game:
+            return
+        if uid not in game.playerlist and not (game.is_debugging and uid == ADMIN[0]):
+            await enviar(bot, chat.id, "No estás jugando esta Carrera de Bichos.", parse_mode=None)
+            return
+        if game.board.state.fase_actual != "Apuestas":
+            await enviar(bot, chat.id, "🎯 Los boletos se pre-eligen durante la fase de apuestas.", parse_mode=None)
+            return
+        juegos = [game]
+    for game in juegos:
+        jugador = game.playerlist.get(uid)
+        if jugador is None:  # admin en modo debug: edita las del jugador que tiene el turno
+            jugador = game.playerlist[game.board.state.orden_apuestas[game.board.state.apuesta_idx]]
+        _asegurar_campos_pref(jugador)
+        try:
+            await _mostrar_editor_privado(bot, game, jugador)
+        except Exception as e:
+            logger.warning("CB /programar: %s", e)
+            await enviar(bot, game.cid, "{} no puedo escribirte por privado. Abrí el chat con el bot, tocá Start "
+                                        "y probá de nuevo con /programar.".format(player_call(jugador)))
+            continue
+        if chat.type != "private":
+            await enviar(bot, chat.id, "🎯 {}, te mandé por privado el editor de boletos.".format(jugador.name),
+                         parse_mode=None)
+
+
+async def _mostrar_editor_privado(bot, game, jugador):
+    """Manda el editor como mensaje nuevo; lanza excepción si el privado falla."""
+    jugador.pref_pendiente = None
+    texto_y_markup = await _armar_editor(game, jugador)
+    await bot.send_message(destino_privado(game, jugador.uid), texto_y_markup[0], parse_mode=ParseMode.MARKDOWN,
+                           reply_markup=texto_y_markup[1])
 
 
 async def callback_preferencias(update: Update, context: CallbackContext):
@@ -420,10 +483,7 @@ async def callback_preferencias(update: Update, context: CallbackContext):
         jugador = game.playerlist.get(uid)
         if not jugador:
             return await _responder(callback)
-        if not hasattr(jugador, "preferencias"):
-            jugador.preferencias = []
-        if not hasattr(jugador, "pref_pendiente"):
-            jugador.pref_pendiente = None
+        _asegurar_campos_pref(jugador)
         await _responder(callback)
 
         accion = partes[0]

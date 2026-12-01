@@ -37,7 +37,7 @@ class Game(BaseGame):
             "El primero en tomar un boleto se lleva el mejor pago. Cada boleto se juega "
             "*normal* (si pierde no pasa nada) o *🔥 fuerte* (cobra el doble, pero si pierde "
             "paga ${}).\n"
-            "🎯 Por privado podés pre-elegir tus boletos (1°, 2° y 3° opción) con su nivel de pago: cuando te toque "
+            "🎯 Con /programar (o por privado) podés pre-elegir tus boletos (1°, 2° y 3° opción) con su nivel de pago: cuando te toque "
             "se toma solo el primero que siga disponible pagando ese nivel o más.\n\n"
             "*2. Aportes:* todos ven el mazo base. Cada uno elige en secreto una carta de su "
             "mano y la mete al mazo. 🤫\n\n"

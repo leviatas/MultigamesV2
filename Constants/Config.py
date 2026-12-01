@@ -186,6 +186,7 @@ COMANDOS_JUEGO = {
 		"/board - Ver la pista, la plata y las apuestas\n"
 		"/info - Tu mano y tus apuestas (en privado)\n"
 		"/cartas - Qué hace cada carta\n"
+		"/programar - Pre-elegir tus boletos por orden de preferencia\n"
 		"/repeticion - Volver a ver en video la última carrera\n"
 		"/call - Reenviar los botones pendientes o retomar la transmisión\n"
 		"/rules - Reglamento y cartas"
