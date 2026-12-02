@@ -398,29 +398,49 @@ def boleto_gana(st, clave):
     return cumplida if clave == "SI" else not cumplida
 
 
+def _apuesta_corta(clave):
+    """Nombre corto del boleto para el detalle de pagos (la pregunta especial ya se mostró arriba)."""
+    if clave.startswith("G_"):
+        return "🏆 Ganador {}".format(BICHOS[clave[2:]]["emoji"])
+    if clave.startswith("P_"):
+        return "🥈 Podio {}".format(BICHOS[clave[2:]]["emoji"])
+    return "❓ {}".format("SÍ" if clave == "SI" else "NO")
+
+
+def _plata(monto):
+    if monto > 0:
+        return "+${}".format(monto)
+    if monto < 0:
+        return "−${}".format(-monto)
+    return "$0"
+
+
 def pagar_apuestas(game):
-    """Paga todas las apuestas y devuelve el texto con el detalle."""
+    """Paga todas las apuestas y devuelve el texto con el detalle: por jugador, la plata
+    con la que empezó y con la que termina, y abajo un renglón por cada apuesta."""
     st = game.board.state
     mult = MULTIPLICADOR_FINAL if st.carrera == CANTIDAD_CARRERAS else 1
-    lineas = []
+    bloques = []
     for p in game.player_sequence:
+        inicial = p.dinero
         total = 0
         detalle = []
         for a in p.apuestas:
+            nombre = _apuesta_corta(a["t"]) + (" 🔥" if a["fuerte"] else "")
             if boleto_gana(st, a["t"]):
                 monto = a["pago"] * (2 if a["fuerte"] else 1) * mult
-                detalle.append("✅ {}{} +${}".format(boleto_boton(a["t"], a["pago"]), "🔥" if a["fuerte"] else "", monto))
+                detalle.append("   ✅ {} → *{}*".format(nombre, _plata(monto)))
             else:
                 monto = -MULTA_FUERTE * mult if a["fuerte"] else 0
-                detalle.append("❌ {}{} {}".format(boleto_boton(a["t"], a["pago"]), "🔥" if a["fuerte"] else "",
-                                                   "−${}".format(-monto) if monto else "$0"))
+                detalle.append("   ❌ {} → {}".format(nombre, _plata(monto)))
             total += monto
         p.dinero = max(0, p.dinero + total)
-        signo = "+" if total >= 0 else "−"
-        lineas.append("*{}*: {} → {}${} = *${}*".format(p.name, " · ".join(detalle) or "sin apuestas",
-                                                       signo, abs(total), p.dinero))
+        tendencia = "📈" if p.dinero > inicial else ("📉" if p.dinero < inicial else "➖")
+        bloques.append("{} *{}*: ${} → *${}* ({})\n{}".format(
+            tendencia, p.name, inicial, p.dinero, _plata(p.dinero - inicial),
+            "\n".join(detalle) or "   sin apuestas"))
         p.apuestas = []
-    return "\n".join(lineas)
+    return "\n\n".join(bloques)
 
 
 # ---------------------------------------------------------------------------
