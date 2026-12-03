@@ -158,6 +158,8 @@ async def iniciar_apuestas(bot, game):
     texto += "❓ *Apuesta especial:* {}\n\n".format(pregunta)
     texto += "Cada uno toma {} boletos. Normal: si pierde, $0. 🔥 Fuerte: cobra doble, si pierde paga ${}.".format(
         game.apuestas_por_jugador(), MULTA_FUERTE)
+    texto += "\n\n🎯 *¿No querés esperar tu turno?* Usá /programar y elegí tus boletos de antemano " \
+             "(1°, 2° y 3° opción): se compran solos cuando te toque."
     await enviar(bot, game.cid, texto)
     await enviar_manos(bot, game)
     await pedir_apuesta(bot, game)
@@ -253,6 +255,7 @@ async def pedir_apuesta(bot, game):
         texto += "\n🎫 Tus boletos: {}".format(", ".join(
             "{}{} (paga ${})".format(M.boleto_txt(game, a["t"]), " 🔥" if a["fuerte"] else "", a["pago"])
             for a in jugador.apuestas))
+    texto += "\n\n💡 Los demás pueden usar /programar para dejar elegidos sus boletos."
     msg = await enviar(bot, game.cid, texto, reply_markup=InlineKeyboardMarkup(filas))
     st.apuesta_msg_id = msg.message_id if msg else None
     await save(bot, game.cid)
