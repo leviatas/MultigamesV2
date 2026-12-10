@@ -37,6 +37,7 @@ from Insider.Boardgamebox.Game import Game as GameInsider
 from BattlestarGalactica.Boardgamebox.Game import Game as GameBSG
 from PuertoBanana.Boardgamebox.Game import Game as GamePuertoBanana
 from Flip7.Boardgamebox.Game import Game as GameFlip7
+from Famosos1947.Boardgamebox.Game import Game as GameFamosos1947
 from GranPremioArcano.Boardgamebox.Game import Game as GameGranPremioArcano
 from CarreraBichos.Boardgamebox.Game import Game as GameCarreraBichos
 from Coordenadas.Boardgamebox.Game import Game as GameCoordenadas
@@ -718,6 +719,8 @@ async def CreateGame(cid, uid, tipo, groupName, bot):
 		GamesController.games[cid] = GameCarreraBichos(cid, uid, groupName, tipo)
 	elif tipo == 'Coordenadas':
 		GamesController.games[cid] = GameCoordenadas(cid, uid, groupName, tipo)
+	elif tipo == 'Famosos1947':
+		GamesController.games[cid] = GameFamosos1947(cid, uid, groupName, tipo)
 	else:
 		GamesController.games[cid] = Game(cid, uid, groupName, tipo)
 
