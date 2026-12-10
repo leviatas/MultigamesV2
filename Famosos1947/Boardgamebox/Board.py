@@ -39,9 +39,7 @@ class Board(BaseBoard):
         if st.compositor_jugo:
             board += "🎼 El Compositor ya metió una carta.\n"
 
-        activo = None
-        if st.fase_actual == "Produccion" and st.turno_idx < len(st.orden_turno):
-            activo = st.orden_turno[st.turno_idx]
+        activo = st.turno_uid if st.fase_actual == "Produccion" else None
         board += "\n--- *Equipo (en orden de turno)* ---\n"
         orden = st.orden_turno or [p.uid for p in game.player_sequence]
         for uid in orden:

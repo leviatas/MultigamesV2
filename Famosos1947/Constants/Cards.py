@@ -80,7 +80,6 @@ def trabajo_txt(num):
 # código -> (bando, símbolos, especial, nombre)
 CARTAS = {
     "P1": ("P", 1, None, "🦅 Patriota"),
-    "P2": ("P", 2, None, "🦅🦅 Doble patriota"),
     "PA": ("P", 2, "AUDIENCIA", "🦅🦅 Audiencia en el Congreso (re-tirar dados)"),
     "C1": ("C", 1, None, "☭ Comunista"),
     "C2": ("C", 2, None, "☭☭ Doble comunista"),
@@ -88,13 +87,13 @@ CARTAS = {
     "N": ("N", 0, None, "⚪ Neutral"),
 }
 
+# Reparto según el desglose de la comunidad (BoardGameGeek): 60 cartas.
 COMPOSICION_MAZO = {
-    "P1": 16,
-    "P2": 4,
-    "PA": 3,
+    "P1": 14,
+    "PA": 6,
     "C1": 14,
     "C2": 6,
-    "CS": 3,
+    "CS": 6,
     "N": 14,
 }
 
@@ -160,8 +159,8 @@ def genero_txt(nombre):
 
 
 # --- Dados estrella ----------------------------------------------------------
-# Caras del dado: True = muestra estrella.
-CARAS_DADO = [True, True, True, False, False, False]
+# Dado de 8 caras: 4 estrellas y 4 de "lista negra". True = muestra estrella.
+CARAS_DADO = [True] * 4 + [False] * 4
 
 
 def tirar_dado():
@@ -169,4 +168,13 @@ def tirar_dado():
 
 
 def dado_txt(estrella):
-    return "⭐" if estrella else "▫️"
+    return "⭐" if estrella else "🚫"
+
+
+# --- Variantes (modos de juego) -------------------------------------------------
+def justicia_servida(modo):
+    return modo in ("JusticiaServida", "Ambas")
+
+
+def orden_estudio(modo):
+    return modo in ("OrdenEstudio", "Ambas")

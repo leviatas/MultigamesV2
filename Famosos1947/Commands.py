@@ -20,10 +20,9 @@ async def command_call(bot, game):
             if p:
                 await decir("⏳ Esperando que {} termine su acción ({}).".format(player_call(p), st.pendiente.get("tipo")))
             return
-        if st.turno_idx < len(st.orden_turno):
-            p = game.playerlist.get(st.orden_turno[st.turno_idx])
-            if p:
-                await decir("⏳ Es el turno de {}.".format(player_call(p)))
+        p = game.playerlist.get(st.turno_uid)
+        if p:
+            await decir("⏳ Es el turno de {}.".format(player_call(p)))
     elif fase == "Post - Cartas":
         faltan = [player_call(p) for p in game.player_sequence if p.uid not in st.post_listos]
         if faltan:

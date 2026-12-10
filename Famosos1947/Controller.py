@@ -26,7 +26,7 @@ from Famosos1947.Constants.Cards import (
     TRABAJOS, GUIONISTA, PRODUCTOR, DIRECTOR, ILUMINADOR, CAMAROGRAFO, ACTRIZ, ACTOR,
     COMPOSITOR, EDITOR, trabajo_txt,
     carta_txt, simbolos, especial, build_generos, genero_txt, GENEROS, SIMBOLO_TXT,
-    tirar_dado, dado_txt,
+    tirar_dado, dado_txt, justicia_servida, orden_estudio,
 )
 
 import GamesController
@@ -155,8 +155,12 @@ async def init_game(bot, game):
 
 
 def calcular_orden(game):
-    """Empieza quien tenga el trabajo de número más bajo y sigue en el orden de la mesa."""
+    """Empieza quien tenga el trabajo de número más bajo y sigue en el orden de la mesa.
+    En la variante Orden del Estudio se juega por número de trabajo."""
     st = game.board.state
+    if orden_estudio(game.modo):
+        return [st.duenos[n - 1] for n in sorted(TRABAJOS.keys())
+                if st.duenos[n - 1] is not None and st.duenos[n - 1] in game.playerlist]
     secuencia = [p.uid for p in game.player_sequence]
     inicio = 0
     for num in sorted(TRABAJOS.keys()):
@@ -173,6 +177,8 @@ async def start_round(bot, game):
     st.fase_actual = "Produccion"
     st.genero = None
     st.turno_idx = 0
+    st.turno_uid = None
+    st.cursor_trabajo = 0
     st.trabajos_realizados = []
     st.editor_uid = None
     st.compositor_jugo = False
@@ -188,7 +194,7 @@ async def start_round(bot, game):
         await revelar_genero_azar(bot, game)
     await enviar(bot, game.cid, game.board.print_board(game))
     await save(bot, game.cid)
-    await prompt_turno(bot, game)
+    await siguiente_turno(bot, game)
 
 
 async def revelar_genero_azar(bot, game):
@@ -205,9 +211,9 @@ async def revelar_genero_azar(bot, game):
 
 def jugador_en_turno(game):
     st = game.board.state
-    if st.fase_actual != "Produccion" or st.turno_idx >= len(st.orden_turno):
+    if st.fase_actual != "Produccion" or st.turno_uid is None:
         return None
-    return game.playerlist.get(st.orden_turno[st.turno_idx])
+    return game.playerlist.get(st.turno_uid)
 
 
 def puede_usar_trabajo(game, player):
@@ -224,15 +230,37 @@ def hay_trabajos_en_centro(game):
     return any(d is None for d in game.board.state.duenos)
 
 
-async def prompt_turno(bot, game):
+async def siguiente_turno(bot, game):
+    """Determina a quién le toca (según la variante) y le muestra el menú."""
     st = game.board.state
-    while st.turno_idx < len(st.orden_turno) and st.orden_turno[st.turno_idx] not in game.playerlist:
-        st.turno_idx += 1
-    if st.turno_idx >= len(st.orden_turno):
+    uid = None
+    if orden_estudio(game.modo):
+        # Se juega por número de trabajo: el siguiente número ocupado mayor al último que jugó.
+        for n in sorted(TRABAJOS.keys()):
+            dueno = st.duenos[n - 1]
+            if n > st.cursor_trabajo and dueno is not None and dueno in game.playerlist:
+                st.cursor_trabajo = n
+                uid = dueno
+                break
+    else:
+        while st.turno_idx < len(st.orden_turno) and st.orden_turno[st.turno_idx] not in game.playerlist:
+            st.turno_idx += 1
+        if st.turno_idx < len(st.orden_turno):
+            uid = st.orden_turno[st.turno_idx]
+    st.turno_uid = uid
+    if uid is None:
         await iniciar_post(bot, game)
         return
+    await save(bot, game.cid)
+    await prompt_turno(bot, game)
 
+
+async def prompt_turno(bot, game):
+    st = game.board.state
     player = jugador_en_turno(game)
+    if player is None:
+        await siguiente_turno(bot, game)
+        return
     opciones = {}
     if puede_usar_trabajo(game, player):
         opciones["trabajo"] = "🎬 Hacer mi trabajo: {}".format(TRABAJOS[player.trabajo])
@@ -255,7 +283,7 @@ async def terminar_turno(bot, game):
     st.pendiente = None
     st.turno_idx += 1
     await save(bot, game.cid)
-    await prompt_turno(bot, game)
+    await siguiente_turno(bot, game)
 
 
 async def accion_turno(bot, game, uid, key, callback):
@@ -532,7 +560,8 @@ async def accion_productor(bot, game, uid, key, callback):
     productor = game.playerlist.get(uid)
     # Si cambió su propio trabajo con el de otro jugador, puede usar el nuevo de inmediato.
     otro = dueno_b if dueno_a == uid else (dueno_a if dueno_b == uid else None)
-    if otro is not None and otro != uid and puede_usar_trabajo(game, productor):
+    if (otro is not None and otro != uid and not orden_estudio(game.modo)
+            and puede_usar_trabajo(game, productor)):
         st.pendiente = {"tipo": "prodextra", "uid": uid}
         await save(bot, game.cid)
         await botones_grupo(bot, game, uid, "prodexFM",
@@ -724,6 +753,7 @@ async def iniciar_post(bot, game):
     st = game.board.state
     st.fase_actual = "Post - Cartas"
     st.pendiente = None
+    st.turno_uid = None
     st.post_obligatorias = {str(p.uid): 1 for p in game.player_sequence if p.estrella and p.mano}
     st.post_listos = [p.uid for p in game.player_sequence if not post_necesita(game, p)]
 
@@ -802,19 +832,28 @@ async def cerrar_post(bot, game):
     st = game.board.state
     if st.fase_actual != "Post - Cartas":
         return
-    if not st.compositor_jugo:
+    justicia = justicia_servida(game.modo) and st.ronda >= MAX_RONDAS
+    if justicia:
+        await enviar(bot, game.cid, "⚖️ *Justicia Servida:* en la 7ª película no se agrega carta del mazo "
+                                    "ni se quita una al azar (salvo que edite el Editor).")
+    if not st.compositor_jugo and not justicia:
         carta = game.board.robar_carta()
         if carta is not None:
             st.pelicula.append(carta)
             await enviar(bot, game.cid, "🃏 Se agrega 1 carta del mazo a la película.")
     random.shuffle(st.pelicula)
+    hay_editor = st.editor_uid is not None and st.editor_uid in game.playerlist
+    if justicia and not hay_editor:
+        await enviar(bot, game.cid, "🎞️ La película tiene *{}* cartas.".format(len(st.pelicula)))
+        await estreno(bot, game)
+        return
     await enviar(bot, game.cid, "✂️ La película tiene *{}* cartas. Se mezclan y se quita 1 al azar...".format(len(st.pelicula)))
 
     if not st.pelicula:
         await estreno(bot, game)
         return
     quitada = st.pelicula.pop(random.randrange(len(st.pelicula)))
-    if st.editor_uid is not None and st.editor_uid in game.playerlist:
+    if hay_editor:
         st.fase_actual = "Post - Edicion"
         st.carta_editada = quitada
         await save(bot, game.cid)
@@ -841,9 +880,12 @@ async def accion_editor(bot, game, uid, key, callback):
         await quitar_botones(callback, "Devolviste: {}".format(carta_txt(carta)))
         st.pelicula.append(carta)
         random.shuffle(st.pelicula)
-        otra = st.pelicula.pop(random.randrange(len(st.pelicula)))
-        game.board.discards.append(otra)
-        await enviar(bot, game.cid, "✂️ El Editor *devolvió* la carta. Se mezcla de nuevo y se quita otra al azar.")
+        if justicia_servida(game.modo) and st.ronda >= MAX_RONDAS:
+            await enviar(bot, game.cid, "✂️ El Editor *devolvió* la carta (Justicia Servida: no se quita otra).")
+        else:
+            otra = st.pelicula.pop(random.randrange(len(st.pelicula)))
+            game.board.discards.append(otra)
+            await enviar(bot, game.cid, "✂️ El Editor *devolvió* la carta. Se mezcla de nuevo y se quita otra al azar.")
     await estreno(bot, game)
 
 

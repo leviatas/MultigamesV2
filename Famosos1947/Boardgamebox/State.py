@@ -20,7 +20,12 @@ class State(BaseState):
         self.genero = None
         self.mazo_generos = []
         self.orden_turno = []
+        # Cantidad de turnos ya jugados en la ronda
         self.turno_idx = 0
+        # Jugador que tiene el turno actual
+        self.turno_uid = None
+        # Variante "Orden del Estudio": último número de trabajo que ya jugó
+        self.cursor_trabajo = 0
         self.trabajos_realizados = []
         self.editor_uid = None
         self.compositor_jugo = False
