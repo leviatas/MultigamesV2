@@ -425,28 +425,28 @@ MODULOS_DISPONIBES = {
                         "comandos" : {
                             "Clasico" : "Clásico"
                         },
-                        "min_jugadores" : 4,
+                        "min_jugadores" : 3,
                         "max_jugadores" : 9
                 },
                 "JusticiaServida" : {
                         "comandos" : {
                             "JusticiaServida" : "Justicia Servida"
                         },
-                        "min_jugadores" : 4,
+                        "min_jugadores" : 3,
                         "max_jugadores" : 9
                 },
                 "OrdenEstudio" : {
                         "comandos" : {
                             "OrdenEstudio" : "Orden del Estudio"
                         },
-                        "min_jugadores" : 4,
+                        "min_jugadores" : 3,
                         "max_jugadores" : 9
                 },
                 "Ambas" : {
                         "comandos" : {
                             "Ambas" : "Justicia Servida + Orden del Estudio"
                         },
-                        "min_jugadores" : 4,
+                        "min_jugadores" : 3,
                         "max_jugadores" : 9
                 }
         },

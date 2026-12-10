@@ -2,7 +2,7 @@
 """Datos fijos de Famosos 1947: lealtades, trabajos, cartas de propaganda, géneros y dados."""
 import random
 
-MIN_JUGADORES = 4
+MIN_JUGADORES = 3
 MAX_JUGADORES = 9
 CARTAS_EN_MANO = 3
 MAX_RONDAS = 7
@@ -16,6 +16,7 @@ ESTRELLA = "Estrella Emergente"
 
 # jugadores: (patriotas, comunistas, estrella emergente)
 TABLA_LEALTADES = {
+    3: (2, 1, 0),
     4: (2, 1, 1),
     5: (3, 2, 0),
     6: (3, 2, 1),
@@ -70,6 +71,21 @@ TRABAJOS_DESC = {
     COMPOSITOR: "Roba 2 cartas, mete 1 boca abajo en la película y descarta la otra.",
     EDITOR: "Decide editar la película: verá la carta que se quita y elegirá descartarla o devolverla.",
 }
+
+
+# Ajustes para partidas chicas (3 jugadores)
+CARTAS_FANTASMA = {3: 1}
+
+
+def es_partida_chica(n_jugadores):
+    return n_jugadores <= 3
+
+
+def victorias_necesarias(n_jugadores, bando):
+    """Con 3 jugadores el comunista gana con 3 películas."""
+    if bando == "C" and n_jugadores <= 3:
+        return 3
+    return VICTORIAS_PARA_GANAR
 
 
 def trabajo_txt(num):

@@ -8,10 +8,21 @@ class Player(BasePlayer):
     def __init__(self, name, uid):
         BasePlayer.__init__(self, name, uid)
         self.lealtad = None
-        self.trabajo = None
+        # Números de trabajo (1 por jugador; 2 en partidas de 3)
+        self.trabajos = []
         self.mano = []
-        self.estrella = False
+        # Un valor por dado: True = estrella (2 dados en partidas de 3)
+        self.dados = []
         self.fichas = 0
+
+    def estrellas(self):
+        return sum(1 for d in self.dados if d)
+
+    def trabajos_txt(self):
+        return " + ".join(trabajo_txt(t) for t in sorted(self.trabajos)) or "sin trabajo"
+
+    def dados_txt(self):
+        return "".join(dado_txt(d) for d in self.dados)
 
     def get_private_info(self, game):
         txt = "--- 🎬 *Famosos 1947* — Info de {} ---\n".format(self.name)
@@ -21,9 +32,9 @@ class Player(BasePlayer):
                 otros = [p.name for p in game.player_sequence if p.lealtad == "Comunista" and p.uid != self.uid]
                 if otros:
                     txt += "Tus camaradas: {}\n".format(", ".join(otros))
-        if self.trabajo:
-            txt += "\nTrabajo: *{}* — {}\n".format(trabajo_txt(self.trabajo), TRABAJOS_DESC[self.trabajo])
-        txt += "Dado: {}   Fichas: {}\n".format(dado_txt(self.estrella), self.fichas)
+        for t in sorted(self.trabajos):
+            txt += "\nTrabajo: *{}* — {}".format(trabajo_txt(t), TRABAJOS_DESC[t])
+        txt += "\nDados: {}   Fichas: {}\n".format(self.dados_txt(), self.fichas)
         txt += "\n*Tu mano:*\n"
         txt += "\n".join("• {}".format(carta_txt(c)) for c in self.mano) or "(vacía)"
         return txt

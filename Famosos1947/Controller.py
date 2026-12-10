@@ -27,6 +27,7 @@ from Famosos1947.Constants.Cards import (
     COMPOSITOR, EDITOR, trabajo_txt,
     carta_txt, simbolos, especial, build_generos, genero_txt, GENEROS, SIMBOLO_TXT,
     tirar_dado, dado_txt, justicia_servida, orden_estudio,
+    CARTAS_FANTASMA, es_partida_chica, victorias_necesarias,
 )
 
 import GamesController
@@ -118,20 +119,22 @@ async def init_game(bot, game):
         for player, lealtad in zip(game.player_sequence, lealtades):
             player.lealtad = lealtad
 
-        # Trabajos: uno por jugador, el resto al centro
-        trabajos = list(TRABAJOS.keys())
-        random.shuffle(trabajos)
-        st.duenos = [None] * len(TRABAJOS)
-        for player, trabajo in zip(game.player_sequence, trabajos):
-            player.trabajo = trabajo
-            st.duenos[trabajo - 1] = player.uid
+        chica = es_partida_chica(n)
+        # Con 3 jugadores se quita el Productor; cada uno recibe 2 trabajos y 2 dados.
+        st.trabajos_en_juego = [t for t in TRABAJOS if not (chica and t == PRODUCTOR)]
+        repartir_trabajos(game)
 
         # Manos, dados y fichas
         for player in game.player_sequence:
             player.mano = []
             robar(game, player, CARTAS_EN_MANO)
-            player.estrella = tirar_dado()
+            player.dados = [tirar_dado() for _ in range(2 if chica else 1)]
             player.fichas = 0
+
+        # Cartas fantasma
+        st.fantasmas = []
+        for _ in range(CARTAS_FANTASMA.get(n, 0)):
+            st.fantasmas.append({"carta": game.board.robar_carta(), "estrella": tirar_dado(), "fichas": 0})
 
         hay_estrella = "Sí" if est else "No"
         await enviar(
@@ -140,9 +143,14 @@ async def init_game(bot, game):
             "Hay comunistas escondidos en el estudio metiendo propaganda en las películas.\n"
             "En esta partida hay *{}* 🦅 Patriotas, *{}* ☭ Comunistas y Estrella Emergente: *{}*.\n\n"
             "Les mandé a cada uno su lealtad y su mano por privado. Usá /info para volver a verlas "
-            "y /board para ver la mesa. Gana el primer bando en llevarse *{}* películas.".format(
-                pat, com, hay_estrella, VICTORIAS_PARA_GANAR)
+            "y /board para ver la mesa. Los Patriotas ganan con *{}* películas y los Comunistas con *{}*.".format(
+                pat, com, hay_estrella, victorias_necesarias(n, "P"), victorias_necesarias(n, "C"))
         )
+        if chica:
+            await enviar(bot, game.cid,
+                         "👥 *Partida de 3:* sin Productor, cada jugador tiene *2 trabajos* y *2 dados*, y se "
+                         "dan *2 vueltas* por ronda. Hay {} *carta fantasma* boca abajo con su propio dado: si "
+                         "muestra ⭐ al final de la ronda, entra a la película.".format(len(st.fantasmas)))
         for player in game.player_sequence:
             await privado(bot, game, player.uid, player.get_private_info(game))
 
@@ -152,6 +160,22 @@ async def init_game(bot, game):
         logger.error("Famosos1947 init_game error: {}".format(e))
         await bot.send_message(ADMIN[0], "Famosos1947 init_game error: {}".format(e))
         raise
+
+
+def repartir_trabajos(game):
+    """Mezcla los trabajos en juego y reparte 1 por jugador (2 en partidas de 3); el resto queda en el centro."""
+    st = game.board.state
+    trabajos = list(st.trabajos_en_juego)
+    random.shuffle(trabajos)
+    por_jugador = 2 if es_partida_chica(len(game.playerlist)) else 1
+    st.duenos = [None] * len(TRABAJOS)
+    for player in game.player_sequence:
+        player.trabajos = []
+        for _ in range(por_jugador):
+            if trabajos:
+                t = trabajos.pop()
+                player.trabajos.append(t)
+                st.duenos[t - 1] = player.uid
 
 
 def calcular_orden(game):
@@ -168,7 +192,8 @@ def calcular_orden(game):
         if dueno is not None and dueno in secuencia:
             inicio = secuencia.index(dueno)
             break
-    return secuencia[inicio:] + secuencia[:inicio]
+    vueltas = 2 if es_partida_chica(len(game.playerlist)) else 1
+    return (secuencia[inicio:] + secuencia[:inicio]) * vueltas
 
 
 async def start_round(bot, game):
@@ -188,6 +213,9 @@ async def start_round(bot, game):
     st.post_obligatorias = {}
     st.post_listos = []
     st.orden_turno = calcular_orden(game)
+    if st.ronda > 1:
+        for f in st.fantasmas:
+            f["estrella"] = tirar_dado()
 
     await enviar(bot, game.cid, "🎞️ *Película {}* — ¡Luces, cámara, acción!".format(st.ronda))
     if st.duenos[GUIONISTA - 1] is None:
@@ -216,18 +244,22 @@ def jugador_en_turno(game):
     return game.playerlist.get(st.turno_uid)
 
 
-def puede_usar_trabajo(game, player):
+def puede_usar_trabajo(game, player, trabajo):
     st = game.board.state
-    trabajo = player.trabajo
-    if not trabajo or trabajo in st.trabajos_realizados:
+    if not trabajo or trabajo not in player.trabajos or trabajo in st.trabajos_realizados:
         return False
     if trabajo == GUIONISTA:
         return st.turno_idx == 0 and st.genero is None
     return True
 
 
-def hay_trabajos_en_centro(game):
-    return any(d is None for d in game.board.state.duenos)
+def trabajos_en_centro(game):
+    st = game.board.state
+    return [t for t in st.trabajos_en_juego if st.duenos[t - 1] is None]
+
+
+def puede_cambiar(game):
+    return len(game.playerlist) < 9 and bool(trabajos_en_centro(game))
 
 
 async def siguiente_turno(bot, game):
@@ -262,19 +294,21 @@ async def prompt_turno(bot, game):
         await siguiente_turno(bot, game)
         return
     opciones = {}
-    if puede_usar_trabajo(game, player):
-        opciones["trabajo"] = "🎬 Hacer mi trabajo: {}".format(TRABAJOS[player.trabajo])
-    if len(game.playerlist) < 9 and hay_trabajos_en_centro(game):
-        opciones["cambiar"] = "🔄 Cambiar mi trabajo por uno del centro"
+    for t in sorted(player.trabajos):
+        if puede_usar_trabajo(game, player, t):
+            opciones["t{}".format(t)] = "🎬 Hacer mi trabajo: {}".format(TRABAJOS[t])
+    if puede_cambiar(game):
+        opciones["cambiar"] = "🔄 Cambiar un trabajo por uno del centro"
     opciones["dados"] = "🎲 Re-tirar hasta 2 dados"
+    if st.fantasmas:
+        opciones["fantasmas"] = "👻 Mirar las cartas fantasma"
     opciones["pasar"] = "⏭️ Pasar"
 
-    trabajo = trabajo_txt(player.trabajo) if player.trabajo else "sin trabajo"
-    extra = ""
-    if player.trabajo and player.trabajo in st.trabajos_realizados:
-        extra = " (ya se usó esta ronda)"
+    trabajos = " + ".join(
+        trabajo_txt(t) + (" (ya usado)" if t in st.trabajos_realizados else "") for t in sorted(player.trabajos)
+    ) or "sin trabajo"
     await botones_grupo(bot, game, player.uid, "turnoFM",
-                        "🎬 Turno de {} — {}{}. ¿Qué hacés?".format(player_call(player), trabajo, extra),
+                        "🎬 Turno de {} — {}. ¿Qué hacés?".format(player_call(player), trabajos),
                         opciones)
 
 
@@ -291,23 +325,33 @@ async def accion_turno(bot, game, uid, key, callback):
     player = jugador_en_turno(game)
     if player is None or player.uid != uid or st.pendiente is not None:
         return
-    if key == "trabajo" and not puede_usar_trabajo(game, player):
-        return
-    if key == "cambiar" and (len(game.playerlist) >= 9 or not hay_trabajos_en_centro(game)):
-        return
-    if key not in ("trabajo", "cambiar", "dados", "pasar"):
+    trabajo = None
+    if key.startswith("t") and key[1:].isdigit():
+        trabajo = int(key[1:])
+        if not puede_usar_trabajo(game, player, trabajo):
+            return
+    elif key == "cambiar":
+        if not puede_cambiar(game):
+            return
+    elif key == "fantasmas":
+        if not st.fantasmas:
+            return
+    elif key not in ("dados", "pasar"):
         return
 
     etiquetas = {
-        "trabajo": "{} hace su trabajo: {}".format(player.name, TRABAJOS.get(player.trabajo, "")),
-        "cambiar": "{} cambia su trabajo por uno del centro".format(player.name),
+        "cambiar": "{} cambia un trabajo por uno del centro".format(player.name),
         "dados": "{} re-tira dados".format(player.name),
+        "fantasmas": "{} mira las cartas fantasma".format(player.name),
         "pasar": "{} pasa".format(player.name),
     }
-    await quitar_botones(callback, etiquetas[key])
+    if trabajo:
+        await quitar_botones(callback, "{} hace su trabajo: {}".format(player.name, TRABAJOS[trabajo]))
+    else:
+        await quitar_botones(callback, etiquetas[key])
 
     # Si el primer jugador no usa al Guionista, el género se revela ahora al azar.
-    if st.genero is None and not (key == "trabajo" and player.trabajo == GUIONISTA):
+    if st.genero is None and trabajo != GUIONISTA:
         await revelar_genero_azar(bot, game)
 
     if key == "pasar":
@@ -315,16 +359,34 @@ async def accion_turno(bot, game, uid, key, callback):
         await terminar_turno(bot, game)
     elif key == "dados":
         await iniciar_dados(bot, game, player, 2, False)
+    elif key == "fantasmas":
+        await privado(bot, game, uid, "👻 Cartas fantasma:\n" + "\n".join(
+            "{}. {} (dado {})".format(i + 1, carta_txt(f["carta"]), dado_txt(f["estrella"]))
+            for i, f in enumerate(st.fantasmas)))
+        await enviar(bot, game.cid, "👻 {} usa su turno para mirar las cartas fantasma.".format(player.name))
+        await terminar_turno(bot, game)
     elif key == "cambiar":
-        st.pendiente = {"tipo": "cambio", "uid": uid}
-        opciones = {str(n): trabajo_txt(n) for n in TRABAJOS if st.duenos[n - 1] is None}
-        opciones["volver"] = "↩️ Volver"
+        propio = player.trabajos[0] if len(player.trabajos) == 1 else None
+        st.pendiente = {"tipo": "cambio", "uid": uid, "propio": propio}
         await save(bot, game.cid)
-        await botones_grupo(bot, game, uid, "cambioFM",
-                            "{}, ¿qué trabajo del centro tomás? (lo podrás usar recién la próxima ronda)".format(
-                                player_call(player)), opciones)
+        await prompt_cambio(bot, game)
     else:
-        await hacer_trabajo(bot, game, player, player.trabajo)
+        await hacer_trabajo(bot, game, player, trabajo)
+
+
+async def prompt_cambio(bot, game):
+    st = game.board.state
+    pend = st.pendiente
+    player = game.playerlist.get(pend["uid"])
+    if pend["propio"] is None:
+        opciones = {"p{}".format(t): trabajo_txt(t) for t in sorted(player.trabajos)}
+        texto = "{}, ¿qué trabajo tuyo dejás en el centro?".format(player_call(player))
+    else:
+        opciones = {str(t): trabajo_txt(t) for t in trabajos_en_centro(game)}
+        texto = "{}, ¿qué trabajo del centro tomás a cambio de {}? (lo podrás usar recién la próxima ronda)".format(
+            player_call(player), trabajo_txt(pend["propio"]))
+    opciones["volver"] = "↩️ Volver"
+    await botones_grupo(bot, game, player.uid, "cambioFM", texto, opciones)
 
 
 async def accion_cambio(bot, game, uid, key, callback):
@@ -338,23 +400,50 @@ async def accion_cambio(bot, game, uid, key, callback):
         await save(bot, game.cid)
         await prompt_turno(bot, game)
         return
-    if not key.isdigit() or int(key) not in TRABAJOS or st.duenos[int(key) - 1] is not None:
+    pend = st.pendiente
+    if pend["propio"] is None:
+        if not (key.startswith("p") and key[1:].isdigit() and int(key[1:]) in player.trabajos):
+            return
+        pend["propio"] = int(key[1:])
+        await quitar_botones(callback, "{} deja {}".format(player.name, trabajo_txt(pend["propio"])))
+        await save(bot, game.cid)
+        await prompt_cambio(bot, game)
+        return
+    if not key.isdigit() or int(key) not in trabajos_en_centro(game):
         return
     nuevo = int(key)
-    viejo = player.trabajo
+    viejo = pend["propio"]
     await quitar_botones(callback, "{} toma {}".format(player.name, trabajo_txt(nuevo)))
-    if viejo:
-        st.duenos[viejo - 1] = None
-    st.duenos[nuevo - 1] = uid
-    player.trabajo = nuevo
+    mover_trabajo(game, viejo, None)
+    mover_trabajo(game, nuevo, uid)
     await enviar(bot, game.cid, "🔄 {} deja {} en el centro y toma *{}*.".format(
-        player.name, trabajo_txt(viejo) if viejo else "-", trabajo_txt(nuevo)))
+        player.name, trabajo_txt(viejo), trabajo_txt(nuevo)))
     await terminar_turno(bot, game)
 
 
 # ---------------------------------------------------------------------------
 # Dados (opción 3 y trabajo del Iluminador)
 # ---------------------------------------------------------------------------
+
+def todos_los_dados(game):
+    """[(clave, etiqueta, valor)] de todos los dados: "uid_i" para jugadores y "gi" para fantasmas."""
+    dados = []
+    for p in game.player_sequence:
+        for i, valor in enumerate(p.dados):
+            etiqueta = p.name if len(p.dados) == 1 else "{} #{}".format(p.name, i + 1)
+            dados.append(("{}_{}".format(p.uid, i), etiqueta, valor))
+    for i, f in enumerate(game.board.state.fantasmas):
+        dados.append(("g{}".format(i), "👻 Fantasma {}".format(i + 1), f["estrella"]))
+    return dados
+
+
+def poner_dado(game, clave, valor):
+    if clave.startswith("g"):
+        game.board.state.fantasmas[int(clave[1:])]["estrella"] = valor
+    else:
+        uid, i = clave.split("_")
+        game.playerlist[int(uid)].dados[int(i)] = valor
+
 
 async def iniciar_dados(bot, game, player, cantidad, repetir):
     st = game.board.state
@@ -369,9 +458,9 @@ async def prompt_dados(bot, game):
     pend = st.pendiente
     player = game.playerlist.get(pend["uid"])
     opciones = {}
-    for p in game.player_sequence:
-        if pend["repetir"] or p.uid not in pend["usados"]:
-            opciones[str(p.uid)] = "🎲 {} ({})".format(p.name, dado_txt(p.estrella))
+    for clave, etiqueta, valor in todos_los_dados(game):
+        if pend["repetir"] or clave not in pend["usados"]:
+            opciones[clave] = "🎲 {} ({})".format(etiqueta, dado_txt(valor))
     if not opciones:
         await terminar_turno(bot, game)
         return
@@ -391,17 +480,15 @@ async def accion_dado(bot, game, uid, key, callback):
         await quitar_botones(callback, "{} termina de tirar dados".format(player.name))
         await terminar_turno(bot, game)
         return
-    if not key.isdigit():
+    dados = {clave: etiqueta for clave, etiqueta, _ in todos_los_dados(game)}
+    if key not in dados or (not pend["repetir"] and key in pend["usados"]):
         return
-    objetivo = game.playerlist.get(int(key))
-    if objetivo is None or (not pend["repetir"] and objetivo.uid in pend["usados"]):
-        return
-    objetivo.estrella = tirar_dado()
-    pend["usados"].append(objetivo.uid)
+    valor = tirar_dado()
+    poner_dado(game, key, valor)
+    pend["usados"].append(key)
     pend["restantes"] -= 1
-    await quitar_botones(callback, "{} re-tira el dado de {}".format(player.name, objetivo.name))
-    await enviar(bot, game.cid, "🎲 {} re-tira el dado de {}: {}".format(
-        player.name, objetivo.name, dado_txt(objetivo.estrella)))
+    await quitar_botones(callback, "{} re-tira el dado de {}".format(player.name, dados[key]))
+    await enviar(bot, game.cid, "🎲 {} re-tira el dado de {}: {}".format(player.name, dados[key], dado_txt(valor)))
     if pend["restantes"] <= 0:
         await terminar_turno(bot, game)
     else:
@@ -450,7 +537,7 @@ async def hacer_trabajo(bot, game, player, trabajo):
         texto = "🎟️ {} (Director), ¿a quién le das una ficha?".format(player_call(player))
         if st.fichas_disponibles <= 0:
             texto += " (No quedan fichas en el centro: se la vas a quitar a otro jugador.)"
-        await botones_grupo(bot, game, uid, "dirFM", texto, {str(u): nombre(game, u) for u in candidatos})
+        await botones_grupo(bot, game, uid, "dirFM", texto, {c: nombre_destino(game, c) for c in candidatos})
 
     elif trabajo == ILUMINADOR:
         await iniciar_dados(bot, game, player, 3, True)
@@ -514,7 +601,7 @@ async def prompt_productor(bot, game):
     pend = st.pendiente
     player = game.playerlist.get(pend["uid"])
     opciones = {}
-    for n in TRABAJOS:
+    for n in st.trabajos_en_juego:
         if pend["primero"] == n:
             continue
         dueno = st.duenos[n - 1]
@@ -527,10 +614,15 @@ async def prompt_productor(bot, game):
     await botones_grupo(bot, game, player.uid, "prodFM", texto, opciones)
 
 
-def asignar_trabajo(game, trabajo, uid):
-    game.board.state.duenos[trabajo - 1] = uid
+def mover_trabajo(game, trabajo, uid):
+    """Le da el trabajo a uid (None = centro), quitándoselo a su dueño anterior."""
+    st = game.board.state
+    anterior = st.duenos[trabajo - 1]
+    if anterior is not None and anterior in game.playerlist and trabajo in game.playerlist[anterior].trabajos:
+        game.playerlist[anterior].trabajos.remove(trabajo)
+    st.duenos[trabajo - 1] = uid
     if uid is not None and uid in game.playerlist:
-        game.playerlist[uid].trabajo = trabajo
+        game.playerlist[uid].trabajos.append(trabajo)
 
 
 async def accion_productor(bot, game, uid, key, callback):
@@ -538,7 +630,7 @@ async def accion_productor(bot, game, uid, key, callback):
     pend = st.pendiente
     if not pend or pend.get("tipo") != "prod" or pend.get("uid") != uid:
         return
-    if not key.isdigit() or int(key) not in TRABAJOS or int(key) == pend["primero"]:
+    if not key.isdigit() or int(key) not in st.trabajos_en_juego or int(key) == pend["primero"]:
         return
     elegido = int(key)
     if pend["primero"] is None:
@@ -551,22 +643,26 @@ async def accion_productor(bot, game, uid, key, callback):
     a, b = pend["primero"], elegido
     await quitar_botones(callback, "Intercambio: {} ↔ {}".format(trabajo_txt(a), trabajo_txt(b)))
     dueno_a, dueno_b = st.duenos[a - 1], st.duenos[b - 1]
-    asignar_trabajo(game, a, dueno_b)
-    asignar_trabajo(game, b, dueno_a)
+    mover_trabajo(game, a, dueno_b)
+    mover_trabajo(game, b, dueno_a)
     await enviar(bot, game.cid, "🎩 El Productor intercambia *{}* ({}) con *{}* ({}).".format(
         trabajo_txt(a), nombre(game, dueno_a) if dueno_a is not None else "Centro",
         trabajo_txt(b), nombre(game, dueno_b) if dueno_b is not None else "Centro"))
 
     productor = game.playerlist.get(uid)
     # Si cambió su propio trabajo con el de otro jugador, puede usar el nuevo de inmediato.
-    otro = dueno_b if dueno_a == uid else (dueno_a if dueno_b == uid else None)
-    if (otro is not None and otro != uid and not orden_estudio(game.modo)
-            and puede_usar_trabajo(game, productor)):
-        st.pendiente = {"tipo": "prodextra", "uid": uid}
+    if dueno_a == uid and dueno_b is not None and dueno_b != uid:
+        nuevo = b
+    elif dueno_b == uid and dueno_a is not None and dueno_a != uid:
+        nuevo = a
+    else:
+        nuevo = None
+    if nuevo is not None and not orden_estudio(game.modo) and puede_usar_trabajo(game, productor, nuevo):
+        st.pendiente = {"tipo": "prodextra", "uid": uid, "trabajo": nuevo}
         await save(bot, game.cid)
         await botones_grupo(bot, game, uid, "prodexFM",
                             "{}, ¿querés usar ahora tu nuevo trabajo ({})?".format(
-                                player_call(productor), trabajo_txt(productor.trabajo)),
+                                player_call(productor), trabajo_txt(nuevo)),
                             {"si": "🎬 Sí, usarlo ahora", "no": "⏭️ No, terminar turno"})
         return
     await terminar_turno(bot, game)
@@ -578,26 +674,52 @@ async def accion_productor_extra(bot, game, uid, key, callback):
     if not pend or pend.get("tipo") != "prodextra" or pend.get("uid") != uid or key not in ("si", "no"):
         return
     player = game.playerlist.get(uid)
-    if key == "no" or not puede_usar_trabajo(game, player):
+    nuevo = pend.get("trabajo")
+    if key == "no" or not puede_usar_trabajo(game, player, nuevo):
         await quitar_botones(callback, "{} termina su turno".format(player.name))
         await terminar_turno(bot, game)
         return
-    await quitar_botones(callback, "{} usa {}".format(player.name, trabajo_txt(player.trabajo)))
+    await quitar_botones(callback, "{} usa {}".format(player.name, trabajo_txt(nuevo)))
     st.pendiente = None
-    await hacer_trabajo(bot, game, player, player.trabajo)
+    await hacer_trabajo(bot, game, player, nuevo)
 
 
 # --- Director ---
 
+def destinos_fichas(game):
+    """Claves de quienes pueden tener fichas: str(uid) de jugadores y "gi" de cartas fantasma."""
+    return [str(p.uid) for p in game.player_sequence] + ["g{}".format(i) for i in range(len(game.board.state.fantasmas))]
+
+
+def nombre_destino(game, clave):
+    if clave.startswith("g"):
+        return "👻 Carta fantasma {}".format(int(clave[1:]) + 1)
+    return nombre(game, int(clave))
+
+
+def get_fichas(game, clave):
+    if clave.startswith("g"):
+        return game.board.state.fantasmas[int(clave[1:])]["fichas"]
+    return game.playerlist[int(clave)].fichas
+
+
+def sumar_fichas(game, clave, cantidad):
+    if clave.startswith("g"):
+        game.board.state.fantasmas[int(clave[1:])]["fichas"] += cantidad
+    else:
+        game.playerlist[int(clave)].fichas += cantidad
+
+
 def candidatos_director(game):
     st = game.board.state
+    todos = destinos_fichas(game)
     candidatos = []
-    for p in game.player_sequence:
-        if st.ficha_recibida_ronda.get(str(p.uid)) == st.ronda - 1:
+    for c in todos:
+        if st.ficha_recibida_ronda.get(c) == st.ronda - 1:
             continue  # no puede recibir fichas en rondas consecutivas
-        if st.fichas_disponibles <= 0 and not any(q.fichas > 0 for q in game.player_sequence if q.uid != p.uid):
+        if st.fichas_disponibles <= 0 and not any(get_fichas(game, o) > 0 for o in todos if o != c):
             continue
-        candidatos.append(p.uid)
+        candidatos.append(c)
     return candidatos
 
 
@@ -606,24 +728,24 @@ async def accion_director(bot, game, uid, key, callback):
     pend = st.pendiente
     if not pend or pend.get("tipo") != "dir" or pend.get("uid") != uid or pend.get("destino") is not None:
         return
-    if not key.isdigit() or int(key) not in candidatos_director(game):
+    if key not in candidatos_director(game):
         return
-    destino = game.playerlist[int(key)]
+    destino = nombre_destino(game, key)
     if st.fichas_disponibles > 0:
-        await quitar_botones(callback, "Ficha para {}".format(destino.name))
+        await quitar_botones(callback, "Ficha para {}".format(destino))
         st.fichas_disponibles -= 1
-        destino.fichas += 1
-        st.ficha_recibida_ronda[str(destino.uid)] = st.ronda
-        await enviar(bot, game.cid, "🎟️ El Director le da una ficha a {}.".format(destino.name))
+        sumar_fichas(game, key, 1)
+        st.ficha_recibida_ronda[key] = st.ronda
+        await enviar(bot, game.cid, "🎟️ El Director le da una ficha a {}.".format(destino))
         await terminar_turno(bot, game)
         return
-    pend["destino"] = destino.uid
-    await quitar_botones(callback, "Ficha para {}".format(destino.name))
+    pend["destino"] = key
+    await quitar_botones(callback, "Ficha para {}".format(destino))
     await save(bot, game.cid)
-    origenes = {str(p.uid): "{} (🎟️x{})".format(p.name, p.fichas)
-                for p in game.player_sequence if p.fichas > 0 and p.uid != destino.uid}
+    origenes = {c: "{} (🎟️x{})".format(nombre_destino(game, c), get_fichas(game, c))
+                for c in destinos_fichas(game) if get_fichas(game, c) > 0 and c != key}
     await botones_grupo(bot, game, uid, "dirsrcFM",
-                        "🎟️ No quedan fichas en el centro. ¿A quién se la quitás para dársela a {}?".format(destino.name),
+                        "🎟️ No quedan fichas en el centro. ¿A quién se la quitás para dársela a {}?".format(destino),
                         origenes)
 
 
@@ -632,17 +754,15 @@ async def accion_director_origen(bot, game, uid, key, callback):
     pend = st.pendiente
     if not pend or pend.get("tipo") != "dir" or pend.get("uid") != uid or pend.get("destino") is None:
         return
-    if not key.isdigit():
+    destino = pend["destino"]
+    if key not in destinos_fichas(game) or key == destino or get_fichas(game, key) <= 0:
         return
-    origen = game.playerlist.get(int(key))
-    destino = game.playerlist.get(pend["destino"])
-    if origen is None or destino is None or origen.fichas <= 0 or origen.uid == destino.uid:
-        return
-    await quitar_botones(callback, "Se le quita la ficha a {}".format(origen.name))
-    origen.fichas -= 1
-    destino.fichas += 1
-    st.ficha_recibida_ronda[str(destino.uid)] = st.ronda
-    await enviar(bot, game.cid, "🎟️ El Director le quita una ficha a {} y se la da a {}.".format(origen.name, destino.name))
+    await quitar_botones(callback, "Se le quita la ficha a {}".format(nombre_destino(game, key)))
+    sumar_fichas(game, key, -1)
+    sumar_fichas(game, destino, 1)
+    st.ficha_recibida_ronda[destino] = st.ronda
+    await enviar(bot, game.cid, "🎟️ El Director le quita una ficha a {} y se la da a {}.".format(
+        nombre_destino(game, key), nombre_destino(game, destino)))
     await terminar_turno(bot, game)
 
 
@@ -754,13 +874,15 @@ async def iniciar_post(bot, game):
     st.fase_actual = "Post - Cartas"
     st.pendiente = None
     st.turno_uid = None
-    st.post_obligatorias = {str(p.uid): 1 for p in game.player_sequence if p.estrella and p.mano}
+    st.post_obligatorias = {str(p.uid): min(p.estrellas(), len(p.mano))
+                            for p in game.player_sequence if p.estrellas() and p.mano}
     st.post_listos = [p.uid for p in game.player_sequence if not post_necesita(game, p)]
 
-    con_estrella = [p.name for p in game.player_sequence if p.estrella]
+    con_estrella = ["{}{}".format(p.name, " (x{})".format(p.estrellas()) if p.estrellas() > 1 else "")
+                    for p in game.player_sequence if p.estrellas()]
     con_fichas = [p.name for p in game.player_sequence if p.fichas > 0 and p.mano]
     texto = "📽️ *Post-producción de la película {}*\n".format(st.ronda)
-    texto += "⭐ Deben meter 1 carta: {}\n".format(", ".join(con_estrella) if con_estrella else "nadie")
+    texto += "⭐ Deben meter carta: {}\n".format(", ".join(con_estrella) if con_estrella else "nadie")
     if con_fichas:
         texto += "🎟️ Pueden usar fichas para meter cartas extra: {}\n".format(", ".join(con_fichas))
     if len(st.post_listos) < len(game.player_sequence):
@@ -780,7 +902,8 @@ async def prompt_post(bot, game, player):
     st = game.board.state
     opciones = opciones_mano(player)
     if st.post_obligatorias.get(str(player.uid), 0) > 0:
-        texto = "⭐ Tu dado muestra una estrella: elegí la carta que metés boca abajo en la película {}.".format(st.ronda)
+        texto = "⭐ Tenés estrella: elegí la carta que metés boca abajo en la película {} (te faltan {}).".format(
+            st.ronda, st.post_obligatorias.get(str(player.uid), 0))
         if player.fichas > 0:
             texto += " (Después vas a poder usar tus fichas.)"
     else:
@@ -832,6 +955,18 @@ async def cerrar_post(bot, game):
     st = game.board.state
     if st.fase_actual != "Post - Cartas":
         return
+    # Cartas fantasma: entran si su dado muestra ⭐ (o gastan una ficha si no)
+    for i, f in enumerate(st.fantasmas):
+        entra = f["estrella"]
+        if not entra and f["fichas"] > 0:
+            f["fichas"] -= 1
+            st.fichas_disponibles += 1
+            entra = True
+            await enviar(bot, game.cid, "👻 La carta fantasma {} gasta una ficha.".format(i + 1))
+        if entra and f["carta"] is not None:
+            st.pelicula.append(f["carta"])
+            f["carta"] = game.board.robar_carta()
+            await enviar(bot, game.cid, "👻 La carta fantasma {} entra a la película y se reemplaza por otra.".format(i + 1))
     justicia = justicia_servida(game.modo) and st.ronda >= MAX_RONDAS
     if justicia:
         await enviar(bot, game.cid, "⚖️ *Justicia Servida:* en la 7ª película no se agrega carta del mazo "
@@ -921,6 +1056,7 @@ async def estreno(bot, game):
         await finalizar(bot, game, ESTRELLA)
         return
 
+    n = len(game.playerlist)
     st.marcador[ganador] += 1
     st.peliculas.append({"ronda": st.ronda, "genero": st.genero, "p": p_total, "c": c_total, "ganador": ganador})
     if ganador == "P":
@@ -930,26 +1066,22 @@ async def estreno(bot, game):
         await enviar(bot, game.cid, "☭ ¡Película *comunista*{}! Marcador: 🦅 {} — ☭ {}".format(
             motivo, st.marcador["P"], st.marcador["C"]))
 
-    if st.marcador[ganador] >= VICTORIAS_PARA_GANAR:
+    if st.marcador[ganador] >= victorias_necesarias(n, ganador):
         await finalizar(bot, game, PATRIOTA if ganador == "P" else COMUNISTA)
         return
 
     especiales = [especial(c) for c in st.pelicula]
     if "AUDIENCIA" in especiales:
         for p in game.player_sequence:
-            p.estrella = tirar_dado()
+            p.dados = [tirar_dado() for _ in p.dados]
+        for f in st.fantasmas:
+            f["estrella"] = tirar_dado()
         await enviar(bot, game.cid, "🏛️ *¡Audiencia en el Congreso!* Se re-tiran todos los dados:\n" + "\n".join(
-            "{} {}".format(dado_txt(p.estrella), p.name) for p in game.player_sequence))
+            "{} {}".format(p.dados_txt(), p.name) for p in game.player_sequence))
     if "SACUDON" in especiales:
-        trabajos = list(TRABAJOS.keys())
-        random.shuffle(trabajos)
-        st.duenos = [None] * len(TRABAJOS)
-        for p in game.player_sequence:
-            p.trabajo = None
-        for p, t in zip(game.player_sequence, trabajos):
-            asignar_trabajo(game, t, p.uid)
+        repartir_trabajos(game)
         await enviar(bot, game.cid, "🌪️ *¡Sacudón!* Se mezclan y reparten todos los trabajos:\n" + "\n".join(
-            "{}: {}".format(p.name, trabajo_txt(p.trabajo)) for p in game.player_sequence))
+            "{}: {}".format(p.name, p.trabajos_txt()) for p in game.player_sequence))
 
     game.board.discards += st.pelicula
     st.pelicula = []

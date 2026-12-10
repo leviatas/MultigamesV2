@@ -22,7 +22,7 @@ class Game(BaseGame):
         return [
             "Famosos 1947",
             "Es 1947 y trabajás en un pequeño estudio de cine. Se sospecha que hay *comunistas* "
-            "metiendo propaganda en las películas. Juego de deducción social de 4 a 9 jugadores.\n\n"
+            "metiendo propaganda en las películas. Juego de deducción social de 3 a 9 jugadores.\n\n"
             "*Lealtades (secretas):*\n"
             "• 🦅 *Patriotas*: ganan si 4 películas tienen mayoría de símbolos 🦅.\n"
             "• ☭ *Comunistas* (se conocen entre sí): ganan si 4 películas tienen mayoría *o empate* de ☭.\n"
@@ -44,6 +44,12 @@ class Game(BaseGame):
             "*3. Estreno:* se revelan las cartas y se suman los símbolos más el del género. Mayoría 🦅 gana "
             "Patriotas; mayoría ☭ o empate gana Comunistas. Si salió *Audiencia en el Congreso* se re-tiran "
             "todos los dados; si salió *Sacudón* se mezclan y reparten todos los trabajos. Todos roban hasta 3.\n\n"
+            "*Partidas de 3:* no hay Productor; cada jugador tiene *2 trabajos* y *2 dados* (si los dos muestran ⭐ "
+            "mete 2 cartas) y se dan *2 vueltas* por ronda; ningún trabajo se usa 2 veces por ronda. Hay 1 *carta "
+            "fantasma* boca abajo con su propio dado: si muestra ⭐ al final de la ronda entra a la película y se "
+            "reemplaza (se re-tira al inicio de cada ronda, y se puede elegir al re-tirar dados). Podés gastar tu "
+            "turno en mirarla. El Director le puede dar fichas: si no tiene ⭐, gasta una para entrar igual. "
+            "El Comunista gana con *3* películas.\n\n"
             "*Variantes (se eligen como modo de juego):*\n"
             "• *Justicia Servida*: en la 7ª película no se agrega carta del mazo ni se quita una al azar "
             "(salvo que edite el Editor).\n"
