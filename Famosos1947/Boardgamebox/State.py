@@ -12,6 +12,10 @@ class State(BaseState):
         self.peliculas = []
         # Dueño de cada trabajo: índice = número de trabajo - 1, valor = uid o None (centro)
         self.duenos = [None] * 9
+        # Trabajos que existen en esta partida (con 3 jugadores se quita el Productor)
+        self.trabajos_en_juego = list(range(1, 10))
+        # Cartas fantasma (partidas de 3): [{"carta": código, "estrella": bool, "fichas": int}]
+        self.fantasmas = []
         self.fichas_disponibles = 4
         # {str(uid): última ronda en la que recibió una ficha}
         self.ficha_recibida_ronda = {}

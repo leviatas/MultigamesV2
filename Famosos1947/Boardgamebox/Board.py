@@ -3,7 +3,7 @@ import random
 from Boardgamebox.Board import Board as BaseBoard
 from Famosos1947.Boardgamebox.State import State
 from Famosos1947.Constants.Cards import (
-    build_deck, build_generos, genero_txt, trabajo_txt, dado_txt, TRABAJOS, VICTORIAS_PARA_GANAR
+    build_deck, build_generos, genero_txt, trabajo_txt, dado_txt, victorias_necesarias
 )
 
 
@@ -27,11 +27,12 @@ class Board(BaseBoard):
     def print_board(self, game):
         st = self.state
         board = "--- 🎬 *Famosos 1947* — Película {} ---\n".format(st.ronda)
-        board += "Marcador: 🦅 Patriotas *{}* — ☭ Comunistas *{}* (ganan con {})\n".format(
-            st.marcador["P"], st.marcador["C"], VICTORIAS_PARA_GANAR)
+        n = len(game.playerlist)
+        board += "Marcador: 🦅 Patriotas *{}*/{} — ☭ Comunistas *{}*/{}\n".format(
+            st.marcador["P"], victorias_necesarias(n, "P"), st.marcador["C"], victorias_necesarias(n, "C"))
         board += "Género: *{}*\n".format(genero_txt(st.genero))
         board += "Fichas en el centro: {}   Cartas en el mazo: {}\n".format(st.fichas_disponibles, len(self.cartas))
-        centro = [trabajo_txt(n) for n in TRABAJOS if st.duenos[n - 1] is None]
+        centro = [trabajo_txt(t) for t in st.trabajos_en_juego if st.duenos[t - 1] is None]
         if centro:
             board += "Trabajos en el centro: {}\n".format(", ".join(centro))
         if st.editor_uid is not None:
@@ -41,17 +42,23 @@ class Board(BaseBoard):
 
         activo = st.turno_uid if st.fase_actual == "Produccion" else None
         board += "\n--- *Equipo (en orden de turno)* ---\n"
-        orden = st.orden_turno or [p.uid for p in game.player_sequence]
+        orden = []
+        for uid in (st.orden_turno or [p.uid for p in game.player_sequence]):
+            if uid not in orden:
+                orden.append(uid)
         for uid in orden:
             p = game.playerlist.get(uid)
             if p is None:
                 continue
             marca = " ⬅️" if uid == activo else ""
             fichas = " 🎟️x{}".format(p.fichas) if p.fichas else ""
-            realizado = " ✔️" if p.trabajo in st.trabajos_realizados else ""
-            board += "{} {} — {}{}{}{}\n".format(
-                dado_txt(p.estrella), p.name.replace("_", " "),
-                trabajo_txt(p.trabajo) if p.trabajo else "-", realizado, fichas, marca)
+            trabajos = " + ".join(
+                trabajo_txt(t) + (" ✔️" if t in st.trabajos_realizados else "") for t in sorted(p.trabajos)) or "-"
+            board += "{} {} — {}{}{}\n".format(
+                p.dados_txt(), p.name.replace("_", " "), trabajos, fichas, marca)
+        for i, f in enumerate(st.fantasmas):
+            board += "{} 👻 Carta fantasma {}{}\n".format(
+                dado_txt(f["estrella"]), i + 1, " 🎟️x{}".format(f["fichas"]) if f["fichas"] else "")
 
         if st.peliculas:
             board += "\n--- *Películas* ---\n"
