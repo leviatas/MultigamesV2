@@ -120,6 +120,11 @@ JUEGOS_DISPONIBLES = {
                     "Coordenadas" : "Coordenadas"
                 },
         },
+	"Famosos1947" : {
+                "comandos" : {
+                    "Famosos1947" : "Famosos 1947"
+                },
+        },
 }
 
 
@@ -413,6 +418,15 @@ MODULOS_DISPONIBES = {
                         },
                         "min_jugadores" : 2,
                         "max_jugadores" : 12
+                }
+        },
+	"Famosos1947" : {
+                "Clasico" : {
+                        "comandos" : {
+                            "Clasico" : "Clásico"
+                        },
+                        "min_jugadores" : 4,
+                        "max_jugadores" : 9
                 }
         },
 }

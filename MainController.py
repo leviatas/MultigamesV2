@@ -40,6 +40,7 @@ import Flip7.Controller as Flip7Controller
 import GranPremioArcano.Controller as GPController
 import CarreraBichos.Controller as CBController
 import Coordenadas.Controller as CoordenadasController
+import Famosos1947.Controller as FamososController
 
 # Importo los comandos de los juegos que vaya agregando
 import JustOne.Commands as JustoneCommands
@@ -164,6 +165,9 @@ async def init_game(bot, game):
 	elif game.tipo == "Coordenadas":
 		game.create_board()
 		await CoordenadasController.init_game(bot, game)
+	elif game.tipo == "Famosos1947":
+		game.create_board()
+		await FamososController.init_game(bot, game)
 
 
 async def init_lost_expedition(bot, game, player_number):
@@ -948,6 +952,10 @@ def main(stop_event):
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*choosef3F7\*([0-9]*)\*([0-9]*)", callback=Flip7Controller.callback_choose_flip_three_target))
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*choosescgiveF7\*([0-9]*)\*([0-9]*)", callback=Flip7Controller.callback_choose_sc_give))
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*chooseendF7\*(.*)\*([0-9]*)", callback=Flip7Controller.callback_finish_game_buttons_f7))
+
+	# Handlers de Famosos 1947
+	app.add_handler(CallbackQueryHandler(pattern=FamososController.PATRON_CALLBACK, callback=FamososController.callback_accion))
+	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*chooseendFM\*(.*)\*([0-9]*)", callback=FamososController.callback_finish_game_buttons_fm))
 
 	# Handlers de Gran Premio Arcano
 	app.add_handler(CallbackQueryHandler(pattern=r"(-[0-9]*)\*repGP\*(.*)\*([0-9]*)", callback=GPController.callback_reparto))
