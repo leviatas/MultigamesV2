@@ -1940,50 +1940,52 @@ def command_fix6(update: Update, context: CallbackContext):
 
 def command_lealtades(update: Update, context: CallbackContext):
 	# ADMIN: muestra rol y lealtad de cada jugador de una partida de Secret Hitler.
-	# La respuesta va SIEMPRE por privado al ADMIN, aunque se use en un grupo, para no
-	# revelarle nada a los jugadores. En privado ofrece elegir entre todas las partidas
-	# con roles repartidos (no solo aquellas en las que juega el ADMIN).
+	# Solo por privado, y solo de partidas en las que el ADMIN no juega o ya está muerto
+	# (ver _puede_ver_lealtades), para que no le sirva para hacer trampa.
 	bot = context.bot
 	uid = update.message.from_user.id
 	cid = update.message.chat_id
 	groupType = update.message.chat.type
 	if uid != ADMIN:
 		return
-
-	if groupType in ['group', 'supergroup']:
-		game = get_game(cid)
-		if game is None or game.board is None:
-			bot.send_message(ADMIN, "No hay una partida con roles repartidos en ese chat.")
-			return
-		_enviar_lealtades(bot, game)
+	if groupType != 'private':
+		# En un grupo no se responde nada ahí, para no revelar nada; aviso por privado.
+		bot.send_message(ADMIN, "/lealtades solo se puede usar por privado.")
 		return
 
 	all_games_unfiltered = MainController.getGamesByTipo("Todos") or {}
 	all_games = {
 		key: "{}: {}".format(game.groupName, game.tipo)
 		for key, game in all_games_unfiltered.items()
-		if game is not None and game.board is not None
+		if _puede_ver_lealtades(game, uid)
 	}
 	if not all_games:
-		bot.send_message(cid, "No hay partidas de Secret Hitler con roles repartidos.")
+		bot.send_message(cid, "No hay partidas de las que puedas ver las lealtades (con roles repartidos, y en las que no juegues o ya estés muerto).")
 		return
 	if len(all_games) == 1:
 		_enviar_lealtades(bot, get_game(int(next(iter(all_games)))))
 	else:
 		simple_choose_buttons(bot, cid, uid, uid, "chooseGameLealtades", "Elegí la partida de la que querés ver las lealtades", all_games)
 
+def _puede_ver_lealtades(game, uid):
+	# Hace falta que haya roles repartidos, y que el ADMIN no esté jugando o ya esté muerto.
+	if game is None or game.board is None:
+		return False
+	player = game.playerlist.get(uid)
+	return player is None or player.is_dead
+
 def callback_lealtades(update: Update, context: CallbackContext):
 	bot = context.bot
 	callback = update.callback_query
-	if callback.from_user.id != ADMIN:
-		callback.answer()
+	callback.answer()
+	uid = callback.from_user.id
+	if uid != ADMIN or callback.message.chat.type != 'private':
 		return
 	regex = re.search(r"(-?[0-9]*)\*chooseGameLealtades\*(.*)\*(-?[0-9]*)", callback.data)
-	game_cid = int(regex.group(2))
-	callback.answer()
-	game = get_game(game_cid)
-	if game is None or game.board is None:
-		bot.send_message(ADMIN, "Esa partida ya no existe o todavía no tiene roles repartidos.")
+	game = get_game(int(regex.group(2)))
+	# Vuelvo a chequear: entre que se mostraron los botones y el clic pudo cambiar la partida.
+	if not _puede_ver_lealtades(game, uid):
+		bot.send_message(ADMIN, "No podés ver las lealtades de esa partida: ya no existe, no tiene roles repartidos, o estás jugando y seguís vivo.")
 		return
 	_enviar_lealtades(bot, game)
 
