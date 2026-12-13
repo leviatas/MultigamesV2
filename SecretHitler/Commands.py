@@ -1969,10 +1969,10 @@ def command_lealtades(update: Update, context: CallbackContext):
 
 def _puede_ver_lealtades(game, uid):
 	# Hace falta que haya roles repartidos, y que el ADMIN no esté jugando o ya esté muerto.
-	if game is None or game.board is None:
+	if game is None or getattr(game, "board", None) is None:
 		return False
 	player = game.playerlist.get(uid)
-	return player is None or player.is_dead
+	return player is None or getattr(player, "is_dead", False)
 
 def callback_lealtades(update: Update, context: CallbackContext):
 	bot = context.bot
@@ -1991,20 +1991,23 @@ def callback_lealtades(update: Update, context: CallbackContext):
 
 def _enviar_lealtades(bot, game):
 	iconos = {"liberal": "🔵", "fascista": "🔴", "socialista": "🟢"}
-	modo = "socialista" if game.es_socialista() else "clásico"
-	texto = "🕵️ Lealtades de {} (modo {}, {} jugadores)\n\n".format(game.groupName, modo, len(game.playerlist))
+	# Sin métodos de Game/Player a propósito: las partidas viejas pueden decodificarse
+	# (jsonpickle) como otra clase, sin es_socialista() ni party_efectiva().
+	modo = "socialista" if getattr(game, "modo", "clasico") == "socialista" else "clásico"
+	texto = "🕵️ Lealtades de {} (modo {}, {} jugadores)\n\n".format(getattr(game, "groupName", game.cid), modo, len(game.playerlist))
 	# playerlist y no player_sequence: a los muertos se los saca de la secuencia.
 	for player in game.playerlist.values():
-		if player.role is None:
+		if getattr(player, "role", None) is None:
 			continue
-		party = player.party
-		efectiva = player.party_efectiva()
+		party = getattr(player, "party", None)
+		# Misma regla que Player.party_efectiva(): Hitler gana siempre con los fascistas.
+		efectiva = "fascista" if getattr(player, "role", None) == "Hitler" else party
 		linea = "{} {}: {} ({})".format(iconos.get(efectiva, "⚪"), player.name, player.role, party)
 		if efectiva != party:
 			linea += " → gana con: {}".format(efectiva)
 		if getattr(player, "was_recruited", False):
 			linea += " [reclutado]"
-		if player.is_dead:
+		if getattr(player, "is_dead", False):
 			linea += " ☠️"
 		texto += linea + "\n"
 	bot.send_message(ADMIN, texto)
