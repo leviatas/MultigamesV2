@@ -1938,6 +1938,75 @@ def command_fix6(update: Update, context: CallbackContext):
 		"✅ Listo. El JSON de *{}* tenía el cid {} adentro, lo actualicé a {}.".format(game.groupName, cid_viejo, cid_nuevo),
 		parse_mode=ParseMode.MARKDOWN)
 
+def command_lealtades(update: Update, context: CallbackContext):
+	# ADMIN: muestra rol y lealtad de cada jugador de una partida de Secret Hitler.
+	# La respuesta va SIEMPRE por privado al ADMIN, aunque se use en un grupo, para no
+	# revelarle nada a los jugadores. En privado ofrece elegir entre todas las partidas
+	# con roles repartidos (no solo aquellas en las que juega el ADMIN).
+	bot = context.bot
+	uid = update.message.from_user.id
+	cid = update.message.chat_id
+	groupType = update.message.chat.type
+	if uid != ADMIN:
+		return
+
+	if groupType in ['group', 'supergroup']:
+		game = get_game(cid)
+		if game is None or game.board is None:
+			bot.send_message(ADMIN, "No hay una partida con roles repartidos en ese chat.")
+			return
+		_enviar_lealtades(bot, game)
+		return
+
+	all_games_unfiltered = MainController.getGamesByTipo("Todos") or {}
+	all_games = {
+		key: "{}: {}".format(game.groupName, game.tipo)
+		for key, game in all_games_unfiltered.items()
+		if game is not None and game.board is not None
+	}
+	if not all_games:
+		bot.send_message(cid, "No hay partidas de Secret Hitler con roles repartidos.")
+		return
+	if len(all_games) == 1:
+		_enviar_lealtades(bot, get_game(int(next(iter(all_games)))))
+	else:
+		simple_choose_buttons(bot, cid, uid, uid, "chooseGameLealtades", "Elegí la partida de la que querés ver las lealtades", all_games)
+
+def callback_lealtades(update: Update, context: CallbackContext):
+	bot = context.bot
+	callback = update.callback_query
+	if callback.from_user.id != ADMIN:
+		callback.answer()
+		return
+	regex = re.search(r"(-?[0-9]*)\*chooseGameLealtades\*(.*)\*(-?[0-9]*)", callback.data)
+	game_cid = int(regex.group(2))
+	callback.answer()
+	game = get_game(game_cid)
+	if game is None or game.board is None:
+		bot.send_message(ADMIN, "Esa partida ya no existe o todavía no tiene roles repartidos.")
+		return
+	_enviar_lealtades(bot, game)
+
+def _enviar_lealtades(bot, game):
+	iconos = {"liberal": "🔵", "fascista": "🔴", "socialista": "🟢"}
+	modo = "socialista" if game.es_socialista() else "clásico"
+	texto = "🕵️ Lealtades de {} (modo {}, {} jugadores)\n\n".format(game.groupName, modo, len(game.playerlist))
+	# playerlist y no player_sequence: a los muertos se los saca de la secuencia.
+	for player in game.playerlist.values():
+		if player.role is None:
+			continue
+		party = player.party
+		efectiva = player.party_efectiva()
+		linea = "{} {}: {} ({})".format(iconos.get(efectiva, "⚪"), player.name, player.role, party)
+		if efectiva != party:
+			linea += " → gana con: {}".format(efectiva)
+		if getattr(player, "was_recruited", False):
+			linea += " [reclutado]"
+		if player.is_dead:
+			linea += " ☠️"
+		texto += linea + "\n"
+	bot.send_message(ADMIN, texto)
+
 def command_player_counter(update: Update, context: CallbackContext):
 	bot = context.bot
 	args = context.args
