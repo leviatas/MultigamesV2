@@ -1989,12 +1989,34 @@ def callback_lealtades(update: Update, context: CallbackContext):
 		return
 	_enviar_lealtades(bot, game)
 
+def _ultima_actualizacion_partida(cid):
+	# updated_at de games_secret_hitler (lo pone save_game). Si la consulta falla no
+	# rompo /lealtades: solo aviso que no se pudo leer.
+	try:
+		conn = _admin_db_connect()
+		try:
+			cur = conn.cursor()
+			cur.execute("SELECT updated_at, now() FROM games_secret_hitler WHERE id = %s;", [cid])
+			fila = cur.fetchone()
+		finally:
+			conn.close()
+	except Exception as e:
+		log.error("No se pudo leer updated_at de %s: %s", cid, e)
+		return "no se pudo leer"
+	if not fila or fila[0] is None:
+		return "desconocida"
+	actualizado, ahora = fila
+	return "{} (hace {})".format(actualizado.strftime("%Y-%m-%d %H:%M %Z"), _hace_cuanto(ahora - actualizado))
+
 def _enviar_lealtades(bot, game):
 	iconos = {"liberal": "🔵", "fascista": "🔴", "socialista": "🟢"}
 	# Sin métodos de Game/Player a propósito: las partidas viejas pueden decodificarse
 	# (jsonpickle) como otra clase, sin es_socialista() ni party_efectiva().
 	modo = "socialista" if getattr(game, "modo", "clasico") == "socialista" else "clásico"
-	texto = "🕵️ Lealtades de {} (modo {}, {} jugadores)\n\n".format(getattr(game, "groupName", game.cid), modo, len(game.playerlist))
+	texto = "🕵️ Lealtades de {} (modo {}, {} jugadores)\n".format(getattr(game, "groupName", game.cid), modo, len(game.playerlist))
+	ronda = getattr(getattr(game.board, "state", None), "currentround", None)
+	texto += "Ronda: {}\n".format(ronda + 1 if isinstance(ronda, int) and ronda >= 0 else "sin empezar")
+	texto += "Última actualización: {}\n\n".format(_ultima_actualizacion_partida(game.cid))
 	# playerlist y no player_sequence: a los muertos se los saca de la secuencia.
 	for player in game.playerlist.values():
 		if getattr(player, "role", None) is None:
