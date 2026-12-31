@@ -23,7 +23,7 @@ CORREDORES = {
         "poder": "Todos los corredores que estén en su casilla, incluido él, suman 1 a su movimiento."},
     "imitador": {"emoji": "🎭", "sigla": "IM", "nombre": "El Imitador",
         "poder": "Tiene el poder del corredor que esté primero. Si hay empate, elige a quién copiar.",
-        "nota": "Con empate copia al primero de ellos en el orden de turnos."},
+        "nota": "Si va solo en primer lugar no copia a nadie."},
     "apostador": {"emoji": "🎰", "sigla": "AP", "nombre": "El Apostador",
         "poder": "Todos pueden repetir una vez su tirada por turno. Cada vez que otro lo hace, él avanza 1 espacio."},
     "retador": {"emoji": "🥊", "sigla": "RE", "nombre": "El Retador",
