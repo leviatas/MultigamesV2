@@ -441,10 +441,16 @@ def mover(game, c, n, fuente=None, prof=0):
         resolver_detencion(game, c, prof)
 
     for p in pegados:
-        if (en_carrera(p) and en_carrera(c) and c.pos > p.pos and prof < PROFUNDIDAD_MAXIMA
+        # c.eliminado: el Impostor lo sacó en la meta, no hay a quién seguir.
+        # Cruzar la meta no alarga la cadena de efectos: ahí no corre el tope.
+        if (en_carrera(p) and not c.eliminado and c.pos > p.pos
+                and (c.lugar is not None or prof < PROFUNDIDAD_MAXIMA)
                 and not carrera_terminada(st)):
             st.log.append("   🐟 {} se va pegado a {}.".format(nombre_corto(p), nombre_corto(c)))
-            teletransportar(game, p, c.pos, prof + 1)
+            if c.lugar is not None:
+                registrar_llegada(game, p)
+            else:
+                teletransportar(game, p, c.pos, prof + 1)
             activo(game, p, prof + 1)
 
 

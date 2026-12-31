@@ -79,7 +79,7 @@ CORREDORES = {
         "poder": "Los demás solamente pueden cruzar la meta sacando exactamente la cantidad necesaria. Si se pasan, no avanzan."},
     "pegado": {"emoji": "🐟", "sigla": "PE", "nombre": "El Pegado",
         "poder": "Cuando otro corredor que comparte su casilla se mueve, puede trasladarse a la nueva casilla de ese corredor.",
-        "nota": "Se traslada solo si el otro avanzó."},
+        "nota": "Se traslada solo si el otro avanzó. Si el otro cruza la meta, entra detrás de él."},
     "intruso": {"emoji": "🥷", "sigla": "IT", "nombre": "El Intruso",
         "poder": "Antes de moverse, puede teletransportarse a cualquier casilla ocupada por exactamente 2 corredores."},
     "heredero": {"emoji": "👑", "sigla": "HE", "nombre": "El Heredero",
