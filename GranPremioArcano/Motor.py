@@ -165,15 +165,26 @@ def anulado(st, c):
                for o in st.corredores)
 
 
-def imitado(st, c):
-    """El corredor que copia el Imitador: el que va primero (sin contarlo a él)."""
+def lideres_imitables(st, c):
+    """Corredores que puede copiar el Imitador: los que van primeros, sin contarlo a
+    él. Vacío si el Imitador va solo en primer lugar."""
     otros = otros_activos(st, c)
     if not otros:
-        return None
-    lider = primero_de(st, otros)
-    if c.pos > lider.pos:
-        return None
-    return lider
+        return []
+    maximo = max(o.pos for o in otros)
+    if c.pos > maximo:
+        return []
+    return _por_orden(st, [o for o in otros if o.pos == maximo])
+
+
+def imitado(st, c):
+    """El corredor que copia el Imitador. En un empate, el que eligió; si el empate se
+    armó en medio de una jugada y todavía no eligió, el primero en el orden de turnos."""
+    lideres = lideres_imitables(st, c)
+    for o in lideres:
+        if indice(st, o) == getattr(c, "imita", None):
+            return o
+    return lideres[0] if lideres else None
 
 
 def poderes(st, c):
@@ -430,10 +441,16 @@ def mover(game, c, n, fuente=None, prof=0):
         resolver_detencion(game, c, prof)
 
     for p in pegados:
-        if (en_carrera(p) and en_carrera(c) and c.pos > p.pos and prof < PROFUNDIDAD_MAXIMA
+        # c.eliminado: el Impostor lo sacó en la meta, no hay a quién seguir.
+        # Cruzar la meta no alarga la cadena de efectos: ahí no corre el tope.
+        if (en_carrera(p) and not c.eliminado and c.pos > p.pos
+                and (c.lugar is not None or prof < PROFUNDIDAD_MAXIMA)
                 and not carrera_terminada(st)):
             st.log.append("   🐟 {} se va pegado a {}.".format(nombre_corto(p), nombre_corto(c)))
-            teletransportar(game, p, c.pos, prof + 1)
+            if c.lugar is not None:
+                registrar_llegada(game, p)
+            else:
+                teletransportar(game, p, c.pos, prof + 1)
             activo(game, p, prof + 1)
 
 
@@ -668,6 +685,33 @@ def siguiente_previa(game):
     return False
 
 
+def pedir_imitacion(game, sigue):
+    """Si un Imitador tiene que elegir a cuál de los líderes empatados copiar, deja la
+    elección en st.pendiente y devuelve True. `sigue` es lo que viene después de elegir:
+    "turno" (empezar el próximo turno) o "accion" (seguir el turno en curso).
+
+    No vuelve a preguntar mientras el elegido siga primero y no se sume otro al empate."""
+    st = game.board.state
+    for c in activos(st):
+        if "imitador" not in c.poderes:
+            continue
+        lideres = lideres_imitables(st, c)
+        if len(lideres) < 2:
+            c.imita, c.imita_entre = None, []
+            continue
+        if anulado(st, c) or all(anulado(st, o) for o in lideres):
+            continue
+        ids = [indice(st, o) for o in lideres]
+        if getattr(c, "imita", None) in ids and set(ids) <= set(c.imita_entre):
+            continue
+        if sigue == "turno":
+            st.pendiente = {}
+        st.pendiente.update({"objetivo": "imitador", "actor": c.uid,
+                             "sujeto": indice(st, c), "sigue": sigue})
+        return True
+    return False
+
+
 # ---------------------------------------------------------------------------
 # Elecciones (objetivos)
 # ---------------------------------------------------------------------------
@@ -696,6 +740,8 @@ def opciones_objetivo(game):
     rivales = {str(j): etiqueta_boton(game, o) for j, o in enumerate(st.corredores)
                if o is not c and en_carrera(o) and o.uid != c.uid}
 
+    if tipo == "imitador":
+        return {str(indice(st, o)): etiqueta_boton(game, o) for o in lideres_imitables(st, c)}
     if tipo == "cambiante":
         return {r: etiqueta(r) for r in p.get("cartas", [])}
     if tipo == "heredero":
@@ -728,6 +774,13 @@ def texto_objetivo(game):
     tipo = p.get("objetivo")
     c = sujeto(st)
     quien = nombre(game, c)
+    if tipo == "imitador":
+        lineas = []
+        for o in lideres_imitables(st, c):
+            lineas.append("{}:\n{}".format(nombre(game, o), "\n".join(
+                _linea_poder(x) for x in o.poderes if x != "imitador")))
+        return ("🎭 {}: hay empate en el primer lugar. ¿A quién imitás?\n\n{}".format(
+            quien, "\n".join(lineas)), False)
     if tipo == "cambiante":
         return ("🦎 {}: robaste estas 3 cartas. ¿Qué poder usás en esta carrera?\n\n{}".format(
             quien, "\n".join("{} *{}*: {}".format(CORREDORES[r]["emoji"], CORREDORES[r]["nombre"],
@@ -807,6 +860,13 @@ def aplicar_objetivo(game, clave):
                 nombre(game, c), nombre_corto(st.corredores[c.alma])))
         st.pendiente = {}
         return "previa"
+
+    if tipo == "imitador":
+        c.imita_entre = [indice(st, o) for o in lideres_imitables(st, c)]
+        c.imita = int(clave)
+        st.log.append("🎭 {} imita a {}.".format(nombre(game, c), nombre_corto(st.corredores[c.imita])))
+        _limpiar_objetivo(st)
+        return p.pop("sigue", "accion")
 
     _limpiar_objetivo(st)
 

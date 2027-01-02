@@ -415,10 +415,13 @@ async def proximo_turno(bot, game):
         if M.carrera_terminada(st):
             await terminar_carrera(bot, game)
             return
+        if M.pedir_imitacion(game, "turno"):
+            await pedir_objetivo(bot, game)
+            return
         if M.iniciar_turno(game):
             break
         M.avanzar_turno(game)
-    await enviar_prompt_turno(bot, game)
+    await seguir_turno(bot, game)
 
 
 async def enviar_prompt_turno(bot, game, relato=None):
@@ -544,6 +547,8 @@ async def procesar_objetivo(bot, game, clave):
         await continuar_previas(bot, game)
     elif sigue == "objetivo":
         await pedir_objetivo(bot, game)
+    elif sigue == "turno":
+        await proximo_turno(bot, game)
     elif sigue == "accion":
         await seguir_turno(bot, game)
     else:
@@ -551,12 +556,15 @@ async def procesar_objetivo(bot, game, clave):
 
 
 async def seguir_turno(bot, game):
-    """Después de un poder de "antes de moverse": el mismo corredor sigue su turno."""
+    """Le pide la acción al corredor actual, al empezar su turno o después de un poder
+    de "antes de moverse". Si cambió el empate en la punta, antes elige el Imitador."""
     st = game.board.state
     if M.carrera_terminada(st):
         await terminar_carrera(bot, game)
     elif not M.en_carrera(M.corredor_actual(st)):
         await terminar_turno(bot, game)
+    elif M.pedir_imitacion(game, "accion"):
+        await pedir_objetivo(bot, game)
     else:
         await enviar_prompt_turno(bot, game)
 

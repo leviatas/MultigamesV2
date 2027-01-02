@@ -24,6 +24,9 @@ class Corredor(object):
         # Índice del corredor elegido por el Estratega / el Alma Gemela
         self.prediccion = None
         self.alma = None
+        # Imitador: índice del líder empatado que eligió copiar, y entre quiénes eligió
+        self.imita = None
+        self.imita_entre = []
 
 
 class State(BaseState):
